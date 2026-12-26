@@ -1,5 +1,11 @@
 # mgit
 
+[![CI](https://github.com/zakonet/mgit/actions/workflows/ci.yml/badge.svg)](https://github.com/zakonet/mgit/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/zakonet/mgit)](https://github.com/zakonet/mgit/releases)
+[![Go](https://img.shields.io/github/go-mod/go-version/zakonet/mgit)](go.mod)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+
 A tiny git-like CLI that talks to GitHub through the Git Data API.
 No local `.git` directory, no `git` binary required — one static
 binary and an API token.
@@ -142,3 +148,12 @@ drive mgit without rediscovering the CLI.
 ## License
 
 MIT © ZakoDevTeam
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
+Community standards: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](LICENSE)

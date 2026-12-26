@@ -1,11 +1,11 @@
 package main
 
-// Minimal unified diff (Myers O(ND)) over lines, stdlib only.
-
 import (
 	"fmt"
 	"strings"
 )
+
+// Minimal unified diff (Myers O(ND)) over lines, stdlib only.
 
 type diffOp struct {
 	kind byte // ' ', '-', '+'

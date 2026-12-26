@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Split `main.go`/`commands.go` into focused files (api, meta, scan, remote, clone, status, branch, push, pull, log).
+- Open-source project files: CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, issue/PR templates.
+- README badges; CI now checks gofmt and runs tests with `-race`.
+
 ## v0.8.0 — 2026-12-26
 
 Agent-friendly release: structured output, config defaults, and a

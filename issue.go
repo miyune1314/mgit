@@ -75,3 +75,16 @@ func cmdIssueList(repoSpec, state string) {
 		fmt.Println(formatIssueLine(issue))
 	}
 }
+
+func cmdIssue(repoSpec, title, bodyFile string) {
+	owner, repo := splitRepo(repoSpec)
+	body, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/issues", owner, repo),
+		map[string]any{"title": title, "body": readBodyFile(bodyFile)})
+	if err != nil {
+		fatal("%v", err)
+	}
+	if !emit(map[string]any{"number": num(body["number"]), "url": str(body, "html_url"),
+		"owner": owner, "repo": repo, "title": title}) {
+		fmt.Printf("issue #%v: %s\n", formatNumber(body["number"]), str(body, "html_url"))
+	}
+}

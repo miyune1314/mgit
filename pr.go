@@ -153,3 +153,28 @@ func cmdPRMerge(spec, method string) {
 			owner, repo, n, method, short(str(body, "sha")))
 	}
 }
+
+func cmdPR(repoSpec, title, head, base, bodyFile string, reviewers []string) {
+	owner, repo := splitRepo(repoSpec)
+	body, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/pulls", owner, repo),
+		map[string]any{"title": title, "head": head, "base": base, "body": readBodyFile(bodyFile)})
+	if err != nil {
+		fatal("%v", err)
+	}
+	var got []string
+	if len(reviewers) > 0 {
+		var err error
+		got, err = requestReviewers(owner, repo, int(num(body["number"])), reviewers)
+		if err != nil {
+			fatal("PR created, but requesting review failed: %v", err)
+		}
+	}
+	if !emit(map[string]any{"number": num(body["number"]), "url": str(body, "html_url"),
+		"owner": owner, "repo": repo, "title": title, "head": head, "base": base,
+		"reviewers": strs(got)}) {
+		fmt.Printf("PR #%v: %s\n", formatNumber(body["number"]), str(body, "html_url"))
+		if len(got) > 0 {
+			fmt.Printf("requested review from: %s\n", strings.Join(got, ", "))
+		}
+	}
+}

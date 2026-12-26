@@ -23,8 +23,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false # no dependencies, nothing to cache
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -race ./...
 
   build:
     # Cross-compile matrix on one Linux runner type: same coverage

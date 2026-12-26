@@ -1,13 +1,5 @@
 package main
 
-// Credential surrogate fallback for running inside Muse.
-//
-// When no MGIT_TOKEN/GITHUB_TOKEN is set, mgit asks the local authd
-// daemon (unix socket) for a surrogate value for the stored GitHub PAT
-// and sends it as a Bearer token. The real token is swapped in on
-// egress by the platform; it is never read, printed, or stored here.
-// Outside Muse the socket does not exist and env-token auth is used.
-
 import (
 	"bufio"
 	"encoding/json"
@@ -20,6 +12,14 @@ import (
 	"sync"
 	"time"
 )
+
+// Credential surrogate fallback for running inside Muse.
+//
+// When no MGIT_TOKEN/GITHUB_TOKEN is set, mgit asks the local authd
+// daemon (unix socket) for a surrogate value for the stored GitHub PAT
+// and sends it as a Bearer token. The real token is swapped in on
+// egress by the platform; it is never read, printed, or stored here.
+// Outside Muse the socket does not exist and env-token auth is used.
 
 var (
 	surrogateOnce  sync.Once
