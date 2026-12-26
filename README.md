@@ -1,11 +1,22 @@
 # mgit
 
 A tiny git-like CLI that talks to GitHub through the Git Data API.
-No local `.git` directory, no `git` binary required — just Python 3
-and an API token.
+No local `.git` directory, no `git` binary required — one static
+binary and an API token.
 
 It exists to stop writing one-off push scripts every time something
 needs to land in a repo.
+
+## Install
+
+Download a binary from the
+[releases page](https://github.com/zakonet/mgit/releases)
+(linux/amd64, linux/arm64, darwin/arm64, windows/amd64), or build
+from source:
+
+```bash
+go install github.com/zakonet/mgit@latest
+```
 
 ## How it works
 
@@ -29,7 +40,7 @@ inside Muse, where the token is injected without being read,
 printed, or stored by the tool itself.
 
 ```bash
-export MGIT_TOKEN=ghp_...        # or GITHUB_TOKEN
+export MGIT_TOKEN=ghp_...
 export MGIT_AUTHOR_NAME="Your Name"
 export MGIT_AUTHOR_EMAIL="you@example.com"
 ```
@@ -58,16 +69,6 @@ not exist yet, and records it as the checkout's current branch in
 (the base version is fetched from the API), and lists added, deleted,
 and binary files succinctly.
 
-## Install
-
-It's one file:
-
-```bash
-curl -O https://raw.githubusercontent.com/zakonet/mgit/main/mgit.py
-chmod +x mgit.py
-MGIT_TOKEN=ghp_... ./mgit.py --help
-```
-
 ## Notes / limits
 
 - Ignored locally: `.git/`, `node_modules/`, `__pycache__/`,
@@ -78,6 +79,8 @@ MGIT_TOKEN=ghp_... ./mgit.py --help
   (the Git Data API returns 409 on empty repos), deleted again in
   the same commit.
 - No merge/rebase. Pull, re-apply, push.
+- The original Python implementation lives in `legacy/mgit.py`;
+  `.mgit.json` files are interchangeable between the two.
 
 ## License
 
