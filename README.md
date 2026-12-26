@@ -20,20 +20,43 @@ on purpose.
 Commit author defaults can be overridden with `MGIT_AUTHOR_NAME` /
 `MGIT_AUTHOR_EMAIL`.
 
+## Auth
+
+Set `MGIT_TOKEN` (or `GITHUB_TOKEN`) to a GitHub token with repo
+access; it is sent as a Bearer token and never stored. Without an
+env token, mgit falls back to a credential surrogate when running
+inside Muse, where the token is injected without being read,
+printed, or stored by the tool itself.
+
+```bash
+export MGIT_TOKEN=ghp_...        # or GITHUB_TOKEN
+export MGIT_AUTHOR_NAME="Your Name"
+export MGIT_AUTHOR_EMAIL="you@example.com"
+```
+
 ## Usage
 
 ```bash
 mgit clone OWNER/REPO [DIR] [--branch B]
 mgit init  OWNER/REPO [DIR] [--branch B]   # attach an existing/empty dir
 mgit status [DIR]                          # modified/added/deleted vs base
-mgit push  [DIR] -m "message" [--branch B] # refuses if remote moved
+mgit diff  [DIR]                           # unified diff vs base commit
+mgit branch [DIR|OWNER/REPO]               # list remote branches (* = current)
+mgit push  [DIR] -m "message" [--branch B] # default: branch in .mgit.json
 mgit pull  [DIR] [--force]                 # refuses over local changes
 mgit log   OWNER/REPO [--branch B] [-n N]
 mgit create OWNER/REPO [--private|--public] [--description X]
 mgit pr    OWNER/REPO --title T --head B [--base main] [--body-file F]
 mgit issue OWNER/REPO --title T [--body-file F]
 mgit api   METHOD PATH [JSON_FILE]         # raw passthrough, 204-safe
+mgit --version
 ```
+
+`push --branch B` creates branch `B` from your base commit if it does
+not exist yet, and records it as the checkout's current branch in
+`.mgit.json`. `diff` prints a unified diff for modified text files
+(the base version is fetched from the API), and lists added, deleted,
+and binary files succinctly.
 
 ## Install
 
@@ -42,13 +65,8 @@ It's one file:
 ```bash
 curl -O https://raw.githubusercontent.com/zakonet/mgit/main/mgit.py
 chmod +x mgit.py
-./mgit.py --help
+MGIT_TOKEN=ghp_... ./mgit.py --help
 ```
-
-Auth note: this copy is wired for an environment where the GitHub
-token is injected by a credential surrogate — the token is never
-read, printed, or stored by the tool itself. If you fork it, swap
-the `call()` auth for your own token handling.
 
 ## Notes / limits
 

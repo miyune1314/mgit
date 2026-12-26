@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """mgit - a tiny git-like CLI backed by the GitHub Git Data API.
 
-Uses the stored GitHub PAT (custom.github-pat) through Muse's surrogate
-credential mechanism. The token itself is never read, printed, or stored here.
+Auth, in order:
+  1. $MGIT_TOKEN or $GITHUB_TOKEN, sent as a Bearer token.
+  2. Otherwise, the stored GitHub PAT (custom.github-pat) through Muse's
+     surrogate credential mechanism, when running inside Muse. In that
+     mode the token itself is never read, printed, or stored here.
 
 No local .git directory: clone/pull/push work against a `.mgit.json`
 metadata file that records the base commit and the blob SHA of every file.
@@ -11,7 +14,9 @@ Commands:
   mgit clone OWNER/REPO [DIR] [--branch B]
   mgit init  OWNER/REPO [DIR] [--branch B]     # attach an existing/empty dir
   mgit status [DIR]
-  mgit push  [DIR] -m "message" [--branch B]
+  mgit diff  [DIR]                             # unified diff vs base commit
+  mgit branch [DIR|OWNER/REPO]                 # list remote branches
+  mgit push  [DIR] -m "message" [--branch B]   # default: branch in .mgit.json
   mgit pull  [DIR] [--force]
   mgit log   OWNER/REPO [--branch B] [-n N]
   mgit create OWNER/REPO [--private|--public] [--description X]
@@ -21,6 +26,7 @@ Commands:
 """
 import argparse
 import base64
+import difflib
 import hashlib
 import json
 import os
@@ -28,8 +34,18 @@ import sys
 import urllib.error
 import urllib.request
 
-sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
-from dynamic_credentials import add_surrogate_to_request  # noqa: E402
+__version__ = "0.2.0"
+
+try:
+    sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
+    from dynamic_credentials import add_surrogate_to_request  # noqa: E402
+except Exception:  # outside Muse: env-token auth only
+    add_surrogate_to_request = None
+
+
+def env_token():
+    """Token from the environment, or None to fall back to the surrogate."""
+    return os.environ.get("MGIT_TOKEN") or os.environ.get("GITHUB_TOKEN") or None
 
 META = ".mgit.json"
 AUTHOR_NAME = os.environ.get("MGIT_AUTHOR_NAME", "Miyune")
@@ -59,18 +75,28 @@ def call(method, path, payload=None, accept="application/vnd.github+json", raw=F
     if not path.startswith("/"):
         path = "/" + path
     data = json.dumps(payload).encode() if payload is not None else None
+    headers = {
+        "Accept": accept,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+        "User-Agent": "muse-mgit",
+    }
+    token = env_token()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(
         f"https://api.github.com{path}",
         data=data,
         method=method,
-        headers={
-            "Accept": accept,
-            "X-GitHub-Api-Version": "2022-11-28",
-            "Content-Type": "application/json",
-            "User-Agent": "muse-mgit",
-        },
+        headers=headers,
     )
-    add_surrogate_to_request(request, "custom.github-pat", allowed_hosts=["api.github.com"])
+    if not token:
+        if add_surrogate_to_request is None:
+            raise SystemExit(
+                "no credentials: set MGIT_TOKEN or GITHUB_TOKEN "
+                "(surrogate auth is only available inside Muse)")
+        add_surrogate_to_request(request, "custom.github-pat",
+                                 allowed_hosts=["api.github.com"])
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=60) as resp:
             body = resp.read()
@@ -262,6 +288,72 @@ def cmd_status(args):
         print(f"  deleted:  {p}")
 
 
+def _is_binary(content: bytes) -> bool:
+    return b"\0" in content[:8192]
+
+
+def cmd_diff(args):
+    d = args.dir or "."
+    meta = load_meta(d)
+    owner, repo = meta["owner"], meta["repo"]
+    modified, added, deleted, _ = diff_local(d, meta)
+    if not (modified or added or deleted):
+        print("no changes")
+        return
+    base = meta.get("files", {})
+    for path in modified:
+        with open(os.path.join(d, path), "rb") as f:
+            local_content = f.read()
+        base_content = download_blob(owner, repo, base[path])
+        if _is_binary(local_content) or _is_binary(base_content):
+            print(f"Binary file a/{path} and b/{path} differ")
+            continue
+        try:
+            base_text = base_content.decode("utf-8")
+            local_text = local_content.decode("utf-8")
+        except UnicodeDecodeError:
+            print(f"Binary file a/{path} and b/{path} differ")
+            continue
+        diff = difflib.unified_diff(
+            base_text.splitlines(keepends=True),
+            local_text.splitlines(keepends=True),
+            fromfile=f"a/{path}", tofile=f"b/{path}",
+        )
+        sys.stdout.writelines(
+            line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+            for line in diff)
+    for path in added:
+        print(f"added:   {path}")
+    for path in deleted:
+        print(f"deleted: {path}")
+    print(f"{len(modified)} modified, {len(added)} added, {len(deleted)} deleted")
+
+
+def cmd_branch(args):
+    target = args.target
+    current = None
+    if target and not os.path.exists(meta_path(target)) and "/" in target:
+        owner, repo = split_repo(target)
+    else:
+        meta = load_meta(target or ".")
+        owner, repo, current = meta["owner"], meta["repo"], meta["branch"]
+    branches = []
+    page = 1
+    while True:
+        _, body = call("GET",
+                       f"/repos/{owner}/{repo}/branches?per_page=100&page={page}")
+        branches.extend(body)
+        if len(body) < 100:
+            break
+        page += 1
+    if not branches:
+        print(f"{owner}/{repo} has no branches yet")
+        return
+    for b in branches:
+        mark = "*" if b["name"] == current else " "
+        print(f"{mark} {b['name']}  {b['commit']['sha'][:7]}")
+
+
 def cmd_push(args):
     d = args.dir or "."
     meta = load_meta(d)
@@ -272,11 +364,17 @@ def cmd_push(args):
         print("nothing to push (no changes)")
         return
     head = branch_head(owner, repo, branch)
-    if branch == meta["branch"] and head is not None and head != meta.get("base_sha"):
+    if head is not None and head != meta.get("base_sha"):
         raise SystemExit(
             f"remote moved: {branch} is at {head[:7]}, "
-            f"your base is {(meta.get('base_sha') or 'empty')[:7]} - pull first")
+            f"your base is {(meta.get('base_sha') or 'empty')[:7]} - "
+            f"clone/pull that branch first")
     tree_entries = []
+    ref_exists = head is not None
+    if head is None and meta.get("base_sha"):
+        # New branch in a non-empty repo: parent the commit on our base
+        # and create the ref below instead of bootstrapping.
+        head = meta["base_sha"]
     if head is None:
         # Git Data API refuses blob/tree creation on an empty repo (409).
         # Bootstrap with a placeholder file via the Contents API, then
@@ -289,6 +387,7 @@ def cmd_push(args):
             "committer": {"name": AUTHOR_NAME, "email": AUTHOR_EMAIL},
         })
         head = body["commit"]["sha"]
+        ref_exists = True
         if ".mgit-placeholder" not in local:
             tree_entries.append({"path": ".mgit-placeholder", "mode": "100644",
                                  "type": "blob", "sha": None})
@@ -315,7 +414,7 @@ def cmd_push(args):
         "author": {"name": AUTHOR_NAME, "email": AUTHOR_EMAIL},
         "committer": {"name": AUTHOR_NAME, "email": AUTHOR_EMAIL},
     })
-    if head:
+    if ref_exists:
         call("PATCH", f"/repos/{owner}/{repo}/git/refs/heads/{branch}",
              {"sha": commit["sha"], "force": False})
     else:
@@ -419,6 +518,8 @@ def cmd_api(args):
 def main():
     p = argparse.ArgumentParser(prog="mgit", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--version", action="version",
+                   version=f"mgit {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("clone", help="clone a repo (no .git, uses .mgit.json)")
@@ -431,6 +532,13 @@ def main():
 
     s = sub.add_parser("status", help="show local changes vs base")
     s.add_argument("dir", nargs="?"); s.set_defaults(fn=cmd_status)
+
+    s = sub.add_parser("diff", help="unified diff of local changes vs base")
+    s.add_argument("dir", nargs="?"); s.set_defaults(fn=cmd_diff)
+
+    s = sub.add_parser("branch", help="list remote branches (* = current)")
+    s.add_argument("target", nargs="?", help="checkout dir or OWNER/REPO")
+    s.set_defaults(fn=cmd_branch)
 
     s = sub.add_parser("push", help="commit local changes and push")
     s.add_argument("dir", nargs="?")
