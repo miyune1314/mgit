@@ -64,6 +64,9 @@ mgit pr review OWNER/REPO#N --reviewer USER [--reviewer USER2]
 mgit pr merge  OWNER/REPO#N [--squash|--rebase]
 mgit issue create OWNER/REPO --title T [--body-file F]
 mgit issue list   OWNER/REPO [--state open|closed|all]
+mgit release create OWNER/REPO TAG [--name X] [--notes-file F]
+               [--prerelease] [--draft]   # "mgit release" alone also creates
+mgit repo list OWNER [--limit N]          # user or org, newest first
 mgit api   METHOD PATH [JSON_FILE]         # raw passthrough, 204-safe
 mgit --version
 ```
@@ -71,7 +74,10 @@ mgit --version
 `pr create --reviewer USER` (repeatable, comma-separated ok) requests
 review right after opening the PR and prints who is actually recorded.
 `issue list` filters out pull requests, which GitHub's issues endpoint
-also returns, and shows labels when present.
+also returns, and shows labels when present. `release create` creates
+the tag on the default branch if it does not exist yet. `repo list`
+works for users and orgs, most recently updated first, and includes
+private repositories when the token can see them.
 
 `push --branch B` creates branch `B` from your base commit if it does
 not exist yet, and records it as the checkout's current branch in

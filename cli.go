@@ -32,6 +32,9 @@ Commands:
   mgit pr merge  OWNER/REPO#N [--squash|--rebase]
   mgit issue create OWNER/REPO --title T [--body-file F]
   mgit issue list   OWNER/REPO [--state open|closed|all]
+  mgit release create OWNER/REPO TAG [--name X] [--notes-file F]
+                 [--prerelease] [--draft]   # "mgit release" alone also creates
+  mgit repo list OWNER [--limit N]          # user or org, newest first
   mgit api   METHOD PATH [JSON_FILE]
   mgit --version
 `
@@ -248,6 +251,23 @@ func main() {
 			fatal("issue create needs --title T")
 		}
 		cmdIssue(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["body-file"])
+	case "release":
+		if len(rest) > 0 && rest[0] == "create" {
+			rest = rest[1:]
+		}
+		a := parseArgs(rest, []string{"name", "notes-file"}, []string{"prerelease", "draft"})
+		cmdReleaseCreate(a.requirePos(0, "OWNER/REPO"), a.requirePos(1, "TAG"),
+			a.flags["name"], a.flags["notes-file"], a.bools["prerelease"], a.bools["draft"])
+	case "repo":
+		if len(rest) > 0 && rest[0] == "list" {
+			rest = rest[1:]
+		}
+		a := parseArgs(rest, []string{"limit"}, nil)
+		limit, err := parseLimit(a.flags["limit"])
+		if err != nil {
+			fatal("%v", err)
+		}
+		cmdRepoList(a.requirePos(0, "OWNER"), limit)
 	case "api":
 		a := parseArgs(rest, nil, nil)
 		cmdAPI(a.requirePos(0, "METHOD"), a.requirePos(1, "PATH"), a.posOr(2, ""))
