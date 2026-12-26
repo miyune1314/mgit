@@ -27,14 +27,30 @@ mgit pr create OWNER/REPO --title T --head B [--base main]
 mgit pr list   OWNER/REPO [--state open|closed|all] [--json]
 mgit pr review OWNER/REPO#N --reviewer USER [--json]
 mgit pr merge  OWNER/REPO#N [--squash|--rebase] [--json]
+mgit pr view|close OWNER/REPO#N [--json]
+mgit pr comment OWNER/REPO#N --body TEXT [--body-file F] [--json]
 mgit issue create OWNER/REPO --title T [--body-file F] [--json]
 mgit issue list   OWNER/REPO [--state open|closed|all] [--json]
+mgit issue view|close|reopen OWNER/REPO#N [--json]
+mgit issue comment OWNER/REPO#N --body TEXT [--body-file F] [--json]
 mgit release create OWNER/REPO TAG [--name X] [--notes-file F]
                [--prerelease] [--draft] [--json]
+mgit release list OWNER/REPO [--limit N] [--json]
 mgit repo list OWNER [--limit N] [--json]
+mgit repo view OWNER/REPO [--json]
+mgit actions list OWNER/REPO [--limit N] [--branch B] [--status S] [--json]
+mgit tag list OWNER/REPO [--limit N] [--json]
+mgit whoami [--json]                         # authenticated user
+mgit completion bash|zsh|fish|powershell     # shell completion script
+mgit plugin list [--json]                    # mgit-* external subcommands
 mgit api   METHOD PATH [JSON_FILE]           # raw GitHub API passthrough
 mgit config [--json]                         # effective config
 ```
+
+Unknown commands dispatch to plugins: an executable `mgit-<cmd>` in
+`$MGIT_PLUGIN_DIR` (`~/.config/mgit/plugins`) or on `$PATH`, git-style,
+with `MGIT_VERSION`/`MGIT_PLUGIN=1`/`MGIT_JSON=1` in its environment.
+Built-ins always win.
 
 ## Structured output
 

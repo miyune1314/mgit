@@ -93,15 +93,51 @@ mgit pr create OWNER/REPO --title T --head B [--base main] [--body-file F]
 mgit pr list   OWNER/REPO [--state open|closed|all]
 mgit pr review OWNER/REPO#N --reviewer USER [--reviewer USER2]
 mgit pr merge  OWNER/REPO#N [--squash|--rebase]
+mgit pr view   OWNER/REPO#N
+mgit pr comment OWNER/REPO#N --body TEXT [--body-file F]
+mgit pr close  OWNER/REPO#N
 mgit issue create OWNER/REPO --title T [--body-file F]
 mgit issue list   OWNER/REPO [--state open|closed|all]
+mgit issue view   OWNER/REPO#N
+mgit issue comment OWNER/REPO#N --body TEXT [--body-file F]
+mgit issue close|reopen OWNER/REPO#N
 mgit release create OWNER/REPO TAG [--name X] [--notes-file F]
                [--prerelease] [--draft]   # "mgit release" alone also creates
+mgit release list OWNER/REPO [--limit N]
 mgit repo list OWNER [--limit N]          # user or org, newest first
+mgit repo view OWNER/REPO
+mgit actions list OWNER/REPO [--limit N] [--branch B] [--status S]
+mgit tag list OWNER/REPO [--limit N]
+mgit whoami                                # authenticated GitHub user
+mgit completion bash|zsh|fish|powershell   # shell completion script
+mgit plugin list                           # discovered mgit-* plugins
 mgit api   METHOD PATH [JSON_FILE]         # raw passthrough, 204-safe
 mgit config                                # show effective config
 mgit --version
 ```
+
+### Shell completion
+
+```bash
+mgit completion bash > ~/.local/share/bash-completion/completions/mgit
+mgit completion zsh  > "${fpath[1]}/_mgit"
+mgit completion fish > ~/.config/fish/completions/mgit.fish
+mgit completion powershell | Out-String | Invoke-Expression
+```
+
+Scripts are static word lists generated from the command registry —
+no callback into mgit at completion time.
+
+### Plugins
+
+Git-style external subcommands: `mgit foo ...` runs an executable
+named `mgit-foo` from `$MGIT_PLUGIN_DIR`
+(`~/.config/mgit/plugins` by default) or `$PATH`, passing args
+through verbatim and exiting with the plugin's exit code. Plugins
+see `MGIT_VERSION`, `MGIT_PLUGIN=1`, and `MGIT_JSON=1` (when
+`--json` was given) in their environment. Built-in commands always
+win — a plugin can never shadow one. `mgit plugin list` shows what
+was discovered.
 
 Every command accepts `--json` and then prints exactly one JSON
 object to stdout (errors as `{"error": "..."}` on stderr, non-zero

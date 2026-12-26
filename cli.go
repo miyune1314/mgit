@@ -30,14 +30,31 @@ Commands:
   mgit pr list   OWNER/REPO [--state open|closed|all]
   mgit pr review OWNER/REPO#N --reviewer USER [--reviewer USER2]
   mgit pr merge  OWNER/REPO#N [--squash|--rebase]
+  mgit pr view   OWNER/REPO#N
+  mgit pr comment OWNER/REPO#N --body TEXT [--body-file F]
+  mgit pr close  OWNER/REPO#N
   mgit issue create OWNER/REPO --title T [--body-file F]
   mgit issue list   OWNER/REPO [--state open|closed|all]
+  mgit issue view   OWNER/REPO#N
+  mgit issue comment OWNER/REPO#N --body TEXT [--body-file F]
+  mgit issue close|reopen OWNER/REPO#N
   mgit release create OWNER/REPO TAG [--name X] [--notes-file F]
                  [--prerelease] [--draft]   # "mgit release" alone also creates
+  mgit release list OWNER/REPO [--limit N]
   mgit repo list OWNER [--limit N]          # user or org, newest first
+  mgit repo view OWNER/REPO
+  mgit actions list OWNER/REPO [--limit N] [--branch B] [--status S]
+  mgit tag list OWNER/REPO [--limit N]
+  mgit whoami                               # authenticated GitHub user
+  mgit completion bash|zsh|fish|powershell  # shell completion script
+  mgit plugin list                          # discovered mgit-* plugins
   mgit api   METHOD PATH [JSON_FILE]
   mgit config                               # show effective config
   mgit --version
+
+Unknown commands fall through to plugins: an executable named
+mgit-<command> in $MGIT_PLUGIN_DIR (~/.config/mgit/plugins) or on
+$PATH runs with the remaining args, git-style. Built-ins win.
 
 Every command accepts --json for one structured JSON object on
 stdout (errors as {"error": ...} on stderr); --no-json overrides a
@@ -220,12 +237,61 @@ func main() {
 	case "create":
 		a := parseArgs(rest, []string{"description"}, []string{"private", "public"})
 		cmdCreate(a.requirePos(0, "OWNER/REPO"), a.bools["public"], a.flags["description"])
+	case "whoami":
+		parseArgs(rest, nil, nil)
+		cmdWhoami()
+	case "completion":
+		a := parseArgs(rest, nil, nil)
+		cmdCompletion(a.posOr(0, ""))
+	case "plugin":
+		if len(rest) == 0 || rest[0] == "list" {
+			if len(rest) > 0 {
+				rest = rest[1:]
+			}
+			parseArgs(rest, nil, nil)
+			cmdPluginList()
+			return
+		}
+		fatal("unknown plugin subcommand: %s (want list)", rest[0])
+	case "actions":
+		if len(rest) > 0 && rest[0] == "list" {
+			rest = rest[1:]
+		}
+		a := parseArgs(rest, []string{"limit", "branch", "status"}, nil)
+		limit, err := parseLimit(a.flags["limit"])
+		if err != nil {
+			fatal("%v", err)
+		}
+		cmdActionsList(a.requirePos(0, "OWNER/REPO"), limit, a.flags["branch"], a.flags["status"])
+	case "tag":
+		if len(rest) > 0 && rest[0] == "list" {
+			rest = rest[1:]
+		}
+		a := parseArgs(rest, []string{"limit"}, nil)
+		limit, err := parseLimit(a.flags["limit"])
+		if err != nil {
+			fatal("%v", err)
+		}
+		cmdTagList(a.requirePos(0, "OWNER/REPO"), limit)
 	case "pr":
 		if len(rest) > 0 {
 			switch rest[0] {
 			case "list":
 				a := parseArgs(rest[1:], []string{"state"}, nil)
 				cmdPRList(a.requirePos(0, "OWNER/REPO"), a.flags["state"])
+				return
+			case "view":
+				a := parseArgs(rest[1:], nil, nil)
+				cmdPRView(a.requirePos(0, "OWNER/REPO#N"))
+				return
+			case "comment":
+				a := parseArgs(rest[1:], []string{"body", "body-file"}, nil)
+				cmdComment("pr", a.requirePos(0, "OWNER/REPO#N"),
+					commentBody(a.flags["body"], a.flags["body-file"]))
+				return
+			case "close":
+				a := parseArgs(rest[1:], nil, nil)
+				cmdPRClose(a.requirePos(0, "OWNER/REPO#N"))
 				return
 			case "review":
 				reviewers, kept := extractReviewers(rest[1:])
@@ -263,6 +329,23 @@ func main() {
 				a := parseArgs(rest[1:], []string{"state"}, nil)
 				cmdIssueList(a.requirePos(0, "OWNER/REPO"), a.flags["state"])
 				return
+			case "view":
+				a := parseArgs(rest[1:], nil, nil)
+				cmdIssueView(a.requirePos(0, "OWNER/REPO#N"))
+				return
+			case "comment":
+				a := parseArgs(rest[1:], []string{"body", "body-file"}, nil)
+				cmdComment("issue", a.requirePos(0, "OWNER/REPO#N"),
+					commentBody(a.flags["body"], a.flags["body-file"]))
+				return
+			case "close":
+				a := parseArgs(rest[1:], nil, nil)
+				cmdIssueSetState(a.requirePos(0, "OWNER/REPO#N"), "closed")
+				return
+			case "reopen":
+				a := parseArgs(rest[1:], nil, nil)
+				cmdIssueSetState(a.requirePos(0, "OWNER/REPO#N"), "open")
+				return
 			case "create":
 				rest = rest[1:]
 			}
@@ -273,6 +356,15 @@ func main() {
 		}
 		cmdIssue(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["body-file"])
 	case "release":
+		if len(rest) > 0 && rest[0] == "list" {
+			a := parseArgs(rest[1:], []string{"limit"}, nil)
+			limit, err := parseLimit(a.flags["limit"])
+			if err != nil {
+				fatal("%v", err)
+			}
+			cmdReleaseList(a.requirePos(0, "OWNER/REPO"), limit)
+			return
+		}
 		if len(rest) > 0 && rest[0] == "create" {
 			rest = rest[1:]
 		}
@@ -280,6 +372,11 @@ func main() {
 		cmdReleaseCreate(a.requirePos(0, "OWNER/REPO"), a.requirePos(1, "TAG"),
 			a.flags["name"], a.flags["notes-file"], a.bools["prerelease"], a.bools["draft"])
 	case "repo":
+		if len(rest) > 0 && rest[0] == "view" {
+			a := parseArgs(rest[1:], nil, nil)
+			cmdRepoView(a.requirePos(0, "OWNER/REPO"))
+			return
+		}
 		if len(rest) > 0 && rest[0] == "list" {
 			rest = rest[1:]
 		}
@@ -296,6 +393,10 @@ func main() {
 		a := parseArgs(rest, nil, nil)
 		cmdAPI(a.requirePos(0, "METHOD"), a.requirePos(1, "PATH"), a.posOr(2, ""))
 	default:
+		// Git-style external subcommand: mgit-<cmd> plugin.
+		if runPlugin(cmd, rest) {
+			return
+		}
 		fmt.Fprint(os.Stderr, usage)
 		fatal("unknown command: %s", cmd)
 	}
