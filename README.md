@@ -24,9 +24,16 @@ go install github.com/zakonet/mgit@latest
 next to your working copy. That file remembers the base commit and the
 blob SHA of every file. `status` diffs your files against those SHAs,
 `push` uploads only what changed, builds a new tree and commit through
-the API, and moves the branch ref. If the remote moved since your
-base, push refuses and tells you to pull first — no merge machinery,
-on purpose.
+the API, and moves the branch ref. `pull` is incremental too: it asks
+the Compare API what changed since your base commit and applies just
+that — modified files download, removed files delete (empty
+directories pruned), pure renames move locally with no download. When
+the compare view can't describe the change exactly (added files,
+diverged history, very large change sets), pull falls back to diffing
+the full remote tree against `.mgit.json`, still downloading only
+changed blobs. `pull --force` additionally restores local edits and
+deletions. If the remote moved since your base, push refuses and
+tells you to pull first — no merge machinery, on purpose.
 
 Commit author defaults can be overridden with `MGIT_AUTHOR_NAME` /
 `MGIT_AUTHOR_EMAIL`.

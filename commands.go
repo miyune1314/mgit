@@ -333,42 +333,45 @@ func cmdPull(dir string, force bool) {
 		dir = "."
 	}
 	m := loadMeta(dir)
-	modified, added, deleted, _ := diffLocal(dir, m)
+	modified, added, deleted, local := diffLocal(dir, m)
 	if len(modified)+len(added)+len(deleted) > 0 && !force {
 		fatal("local changes present - push first or pull --force to overwrite")
 	}
-	head := branchHead(m.Owner, m.Repo, m.Branch)
-	if head == "" {
-		fatal("remote branch %q is empty", m.Branch)
+	// Incremental: compare-API fast path when it can describe the
+	// change exactly, full tree otherwise. Either way only changed
+	// blobs download. --force always takes the tree so local edits
+	// and deletions are restored even where the remote did not move.
+	var plan *pullPlan
+	var head string
+	if !force {
+		plan, head = fetchComparePlan(m, local)
 	}
-	if m.BaseSHA != nil && head == *m.BaseSHA && !force {
+	if plan != nil && m.BaseSHA != nil && head == *m.BaseSHA {
 		fmt.Println("already up to date")
 		return
 	}
-	tree := fetchTree(m.Owner, m.Repo, head)
-	var changed, removed []string
-	for path, e := range tree {
-		if m.Files[path] != e.sha {
-			changed = append(changed, path)
+	if plan == nil {
+		head = branchHead(m.Owner, m.Repo, m.Branch)
+		if head == "" {
+			fatal("remote branch %q is empty", m.Branch)
 		}
-	}
-	for path := range m.Files {
-		if _, ok := tree[path]; !ok {
-			removed = append(removed, path)
+		if m.BaseSHA != nil && head == *m.BaseSHA && !force {
+			fmt.Println("already up to date")
+			return
 		}
+		var localArg map[string]localFile
+		if force {
+			localArg = local
+		}
+		plan = planFromTree(m.Files, fetchTree(m.Owner, m.Repo, head), localArg)
 	}
-	downloadFiles(m.Owner, m.Repo, dir, tree, changed)
-	for _, path := range removed {
-		_ = os.Remove(filepath.Join(dir, filepath.FromSlash(path)))
-	}
+	applyPullPlan(m.Owner, m.Repo, dir, plan)
 	m.BaseSHA = &head
-	m.Files = map[string]string{}
-	for p, e := range tree {
-		m.Files[p] = e.sha
-	}
+	m.Files = plan.files
 	saveMeta(dir, m)
-	fmt.Printf("pulled %s/%s@%s -> %s  [%d updated, %d removed]\n",
-		m.Owner, m.Repo, m.Branch, short(head), len(changed), len(removed))
+	fmt.Printf("pulled %s/%s@%s -> %s  [%d updated, %d removed, %d renamed, %d unchanged]\n",
+		m.Owner, m.Repo, m.Branch, short(head),
+		len(plan.download), len(plan.remove), len(plan.renames), plan.unchanged)
 }
 
 func cmdLog(repoSpec, branch string, n int) {
