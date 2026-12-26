@@ -36,7 +36,14 @@ Commands:
                  [--prerelease] [--draft]   # "mgit release" alone also creates
   mgit repo list OWNER [--limit N]          # user or org, newest first
   mgit api   METHOD PATH [JSON_FILE]
+  mgit config                               # show effective config
   mgit --version
+
+Every command accepts --json for one structured JSON object on
+stdout (errors as {"error": ...} on stderr); --no-json overrides a
+"json": true config default. Config: $MGIT_CONFIG or
+~/.config/mgit/config.json (author_name, author_email,
+default_branch, json, ignore_dirs/files/suffixes).
 `
 
 // args is a tiny flag parser: positional args and --flag value /
@@ -61,7 +68,7 @@ func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 	for _, f := range valueFlags {
 		isValue[f] = true
 	}
-	isBool := map[string]bool{}
+	isBool := map[string]bool{"json": true, "no-json": true}
 	for _, f := range boolFlags {
 		isBool[f] = true
 	}
@@ -98,6 +105,12 @@ func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 			continue
 		}
 		a.pos = append(a.pos, tok)
+	}
+	if a.bools["json"] {
+		jsonOut = true
+	}
+	if a.bools["no-json"] {
+		jsonOut = false
 	}
 	return a, nil
 }
@@ -142,14 +155,22 @@ func (a *args) requirePos(i int, what string) string {
 }
 
 func main() {
+	loadConfig()
 	argv := os.Args[1:]
+	// --json/--no-json may also precede the command.
+	for len(argv) > 0 && (argv[0] == "--json" || argv[0] == "--no-json") {
+		jsonOut = argv[0] == "--json"
+		argv = argv[1:]
+	}
 	if len(argv) == 0 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
 	switch argv[0] {
 	case "--version", "-version", "version":
-		fmt.Printf("mgit %s\n", version)
+		if !emit(map[string]any{"name": "mgit", "version": version}) {
+			fmt.Printf("mgit %s\n", version)
+		}
 		return
 	case "-h", "--help", "help":
 		fmt.Print(usage)
@@ -232,7 +253,7 @@ func main() {
 		}
 		base := a.flags["base"]
 		if base == "" {
-			base = "main"
+			base = configDefaultBranch()
 		}
 		cmdPR(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["head"], base, a.flags["body-file"], reviewers)
 	case "issue":
@@ -268,6 +289,9 @@ func main() {
 			fatal("%v", err)
 		}
 		cmdRepoList(a.requirePos(0, "OWNER"), limit)
+	case "config":
+		parseArgs(rest, nil, nil)
+		cmdConfig()
 	case "api":
 		a := parseArgs(rest, nil, nil)
 		cmdAPI(a.requirePos(0, "METHOD"), a.requirePos(1, "PATH"), a.posOr(2, ""))

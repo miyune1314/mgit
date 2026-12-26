@@ -82,8 +82,11 @@ func cmdPRReview(spec string, reviewers []string) {
 	if err != nil {
 		fatal("%v", err)
 	}
-	fmt.Printf("requested review on %s/%s#%d from: %s\n",
-		owner, repo, n, strings.Join(got, ", "))
+	if !emit(map[string]any{"owner": owner, "repo": repo, "number": n,
+		"reviewers": strs(got)}) {
+		fmt.Printf("requested review on %s/%s#%d from: %s\n",
+			owner, repo, n, strings.Join(got, ", "))
+	}
 }
 
 func formatPRLine(pr map[string]any) string {
@@ -105,6 +108,21 @@ func cmdPRList(repoSpec, state string) {
 		fatal("%v", err)
 	}
 	prs := toList(body)
+	if jsonOut {
+		list := []map[string]any{}
+		for _, pr := range prs {
+			user, _ := pr["user"].(map[string]any)
+			head, _ := pr["head"].(map[string]any)
+			base, _ := pr["base"].(map[string]any)
+			list = append(list, map[string]any{"number": num(pr["number"]),
+				"state": str(pr, "state"), "title": str(pr, "title"),
+				"head": str(head, "label"), "base": str(base, "ref"),
+				"author": str(user, "login"), "url": str(pr, "html_url")})
+		}
+		emit(map[string]any{"owner": owner, "repo": repo, "state": state,
+			"pull_requests": list})
+		return
+	}
 	if len(prs) == 0 {
 		label := state + " "
 		if state == "all" {
@@ -129,6 +147,9 @@ func cmdPRMerge(spec, method string) {
 	if err != nil {
 		fatal("%v", err)
 	}
-	fmt.Printf("merged %s/%s#%d (%s): %s\n",
-		owner, repo, n, method, short(str(body, "sha")))
+	if !emit(map[string]any{"merged": true, "owner": owner, "repo": repo,
+		"number": n, "method": method, "sha": str(body, "sha")}) {
+		fmt.Printf("merged %s/%s#%d (%s): %s\n",
+			owner, repo, n, method, short(str(body, "sha")))
+	}
 }

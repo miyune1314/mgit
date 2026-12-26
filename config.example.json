@@ -1,0 +1,1 @@
+{"author_email":"you@example.com","author_name":"Your Name","default_branch":"main","ignore_dirs":["dist","public"],"ignore_files":["db.json"],"ignore_suffixes":[".log"],"json":false}

@@ -50,5 +50,14 @@ func cmdReleaseCreate(repoSpec, tag, name, notesFile string, prerelease, draft b
 	if err != nil {
 		fatal("%v", err)
 	}
-	fmt.Println(formatReleaseLine(body))
+	relName := str(body, "name")
+	if relName == "" {
+		relName = str(body, "tag_name")
+	}
+	isDraft, _ := body["draft"].(bool)
+	isPrerelease, _ := body["prerelease"].(bool)
+	if !emit(map[string]any{"tag": str(body, "tag_name"), "name": relName,
+		"url": str(body, "html_url"), "draft": isDraft, "prerelease": isPrerelease}) {
+		fmt.Println(formatReleaseLine(body))
+	}
 }

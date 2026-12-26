@@ -36,7 +36,25 @@ deletions. If the remote moved since your base, push refuses and
 tells you to pull first — no merge machinery, on purpose.
 
 Commit author defaults can be overridden with `MGIT_AUTHOR_NAME` /
-`MGIT_AUTHOR_EMAIL`.
+`MGIT_AUTHOR_EMAIL`, or set once in a config file
+(`$MGIT_CONFIG` or `~/.config/mgit/config.json`; env and flags win):
+
+```json
+{
+  "author_name": "Your Name",
+  "author_email": "you@example.com",
+  "default_branch": "main",
+  "json": false,
+  "ignore_dirs": ["dist", "public"],
+  "ignore_files": ["db.json"],
+  "ignore_suffixes": [".log"]
+}
+```
+
+`ignore_*` entries extend the built-in ignore list — mgit does not
+read `.gitignore`, so this is where generated output gets excluded.
+`mgit config` prints the effective configuration. See
+`config.example.json`.
 
 ## Auth
 
@@ -75,8 +93,16 @@ mgit release create OWNER/REPO TAG [--name X] [--notes-file F]
                [--prerelease] [--draft]   # "mgit release" alone also creates
 mgit repo list OWNER [--limit N]          # user or org, newest first
 mgit api   METHOD PATH [JSON_FILE]         # raw passthrough, 204-safe
+mgit config                                # show effective config
 mgit --version
 ```
+
+Every command accepts `--json` and then prints exactly one JSON
+object to stdout (errors as `{"error": "..."}` on stderr, non-zero
+exit) — built for scripts and coding agents parsing results.
+`status` reports `{clean, modified[], added[], deleted[], base_sha}`,
+`push`/`pull` report SHAs and file lists, list commands report
+arrays of objects. `--no-json` overrides a config default.
 
 `pr create --reviewer USER` (repeatable, comma-separated ok) requests
 review right after opening the PR and prints who is actually recorded.
@@ -91,6 +117,12 @@ not exist yet, and records it as the checkout's current branch in
 `.mgit.json`. `diff` prints a unified diff for modified text files
 (the base version is fetched from the API), and lists added, deleted,
 and binary files succinctly.
+
+## For agents
+
+`skills/mgit/SKILL.md` is a ready-made agent skill (commands, JSON
+shapes, config, gotchas) — point your coding agent at it and it can
+drive mgit without rediscovering the CLI.
 
 ## Notes / limits
 

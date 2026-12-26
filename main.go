@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-const version = "0.7.0"
+const version = "0.8.0"
 
 const metaName = ".mgit.json"
 
@@ -49,7 +49,13 @@ func envOr(key, fallback string) string {
 }
 
 func fatal(format string, args ...any) {
-	fmt.Fprintln(os.Stderr, fmt.Sprintf(format, args...))
+	msg := fmt.Sprintf(format, args...)
+	if jsonOut {
+		data, _ := json.Marshal(map[string]any{"error": msg})
+		fmt.Fprintln(stderr, string(data))
+	} else {
+		fmt.Fprintln(stderr, msg)
+	}
 	os.Exit(1)
 }
 

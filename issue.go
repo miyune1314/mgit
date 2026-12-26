@@ -44,6 +44,25 @@ func cmdIssueList(repoSpec, state string) {
 			issues = append(issues, issue)
 		}
 	}
+	if jsonOut {
+		list := []map[string]any{}
+		for _, issue := range issues {
+			user, _ := issue["user"].(map[string]any)
+			labels := []string{}
+			for _, l := range toList(issue["labels"]) {
+				if name := str(l, "name"); name != "" {
+					labels = append(labels, name)
+				}
+			}
+			list = append(list, map[string]any{"number": num(issue["number"]),
+				"state": str(issue, "state"), "title": str(issue, "title"),
+				"author": str(user, "login"), "labels": labels,
+				"url": str(issue, "html_url")})
+		}
+		emit(map[string]any{"owner": owner, "repo": repo, "state": state,
+			"issues": list})
+		return
+	}
 	if len(issues) == 0 {
 		label := state + " "
 		if state == "all" {

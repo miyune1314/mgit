@@ -36,13 +36,16 @@ func cmdClone(repoSpec, dir, branch string) {
 	}
 	downloadFiles(owner, repo, dir, tree, sortedKeys(tree))
 	saveMeta(dir, &meta{Owner: owner, Repo: repo, Branch: branch, BaseSHA: &head, Files: files})
-	fmt.Printf("cloned %s/%s@%s (%s) -> %s  [%d files]\n", owner, repo, branch, short(head), dir, len(tree))
+	if !emit(map[string]any{"command": "clone", "owner": owner, "repo": repo,
+		"branch": branch, "sha": head, "dir": dir, "files": len(tree)}) {
+		fmt.Printf("cloned %s/%s@%s (%s) -> %s  [%d files]\n", owner, repo, branch, short(head), dir, len(tree))
+	}
 }
 
 func cmdInit(repoSpec, dir, branch string) {
 	owner, repo := splitRepo(repoSpec)
 	if branch == "" {
-		branch = "main"
+		branch = configDefaultBranch()
 	}
 	if dir == "" {
 		dir = "."
@@ -67,7 +70,14 @@ func cmdInit(repoSpec, dir, branch string) {
 	if head != "" {
 		base = short(head)
 	}
-	fmt.Printf("initialized %s for %s/%s@%s (base: %s)\n", dir, owner, repo, branch, base)
+	var baseSHAJSON any
+	if head != "" {
+		baseSHAJSON = head
+	}
+	if !emit(map[string]any{"command": "init", "owner": owner, "repo": repo,
+		"branch": branch, "dir": dir, "base_sha": baseSHAJSON}) {
+		fmt.Printf("initialized %s for %s/%s@%s (base: %s)\n", dir, owner, repo, branch, base)
+	}
 }
 
 func cmdStatus(dir string) {
@@ -76,6 +86,12 @@ func cmdStatus(dir string) {
 	}
 	m := loadMeta(dir)
 	modified, added, deleted, _ := diffLocal(dir, m)
+	if emit(map[string]any{"owner": m.Owner, "repo": m.Repo, "branch": m.Branch,
+		"base_sha": baseSHAValue(m),
+		"clean":    len(modified)+len(added)+len(deleted) == 0,
+		"modified": strs(modified), "added": strs(added), "deleted": strs(deleted)}) {
+		return
+	}
 	fmt.Printf("%s/%s@%s base %s\n", m.Owner, m.Repo, m.Branch, m.baseShort())
 	if len(modified)+len(added)+len(deleted) == 0 {
 		fmt.Println("clean")
@@ -106,9 +122,13 @@ func cmdDiff(dir string) {
 	m := loadMeta(dir)
 	modified, added, deleted, _ := diffLocal(dir, m)
 	if len(modified)+len(added)+len(deleted) == 0 {
-		fmt.Println("no changes")
+		if !emit(map[string]any{"modified": []any{}, "added": []string{},
+			"deleted": []string{}, "clean": true}) {
+			fmt.Println("no changes")
+		}
 		return
 	}
+	var jsonModified []map[string]any
 	for _, path := range modified {
 		localContent, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(path)))
 		if err != nil {
@@ -117,13 +137,26 @@ func cmdDiff(dir string) {
 		baseContent := downloadBlob(m.Owner, m.Repo, m.Files[path])
 		if isBinary(localContent) || isBinary(baseContent) ||
 			!utf8Valid(baseContent) || !utf8Valid(localContent) {
-			fmt.Printf("Binary file a/%s and b/%s differ\n", path, path)
+			if jsonOut {
+				jsonModified = append(jsonModified, map[string]any{"path": path, "binary": true})
+			} else {
+				fmt.Printf("Binary file a/%s and b/%s differ\n", path, path)
+			}
 			continue
 		}
-		fmt.Print(unifiedDiff(
+		d := unifiedDiff(
 			splitLinesKeepEnds(string(baseContent)),
 			splitLinesKeepEnds(string(localContent)),
-			"a/"+path, "b/"+path))
+			"a/"+path, "b/"+path)
+		if jsonOut {
+			jsonModified = append(jsonModified, map[string]any{"path": path, "binary": false, "diff": d})
+		} else {
+			fmt.Print(d)
+		}
+	}
+	if emit(map[string]any{"modified": jsonModified, "added": strs(added),
+		"deleted": strs(deleted), "clean": false}) {
+		return
 	}
 	for _, path := range added {
 		fmt.Printf("added:   %s\n", path)
@@ -169,6 +202,16 @@ func cmdBranch(target string) {
 			break
 		}
 	}
+	if jsonOut {
+		list := []map[string]any{}
+		for _, b := range branches {
+			list = append(list, map[string]any{"name": b.name, "sha": b.sha,
+				"current": b.name == current && current != ""})
+		}
+		emit(map[string]any{"owner": owner, "repo": repo, "current": current,
+			"branches": list})
+		return
+	}
 	if len(branches) == 0 {
 		fmt.Printf("%s/%s has no branches yet\n", owner, repo)
 		return
@@ -198,7 +241,10 @@ func cmdPush(dir, message, branchFlag string) {
 	}
 	modified, added, deleted, local := diffLocal(dir, m)
 	if len(modified)+len(added)+len(deleted) == 0 {
-		fmt.Println("nothing to push (no changes)")
+		if !emit(map[string]any{"pushed": false, "reason": "no changes",
+			"owner": owner, "repo": repo, "branch": branch}) {
+			fmt.Println("nothing to push (no changes)")
+		}
 		return
 	}
 	head := branchHead(owner, repo, branch)
@@ -324,8 +370,12 @@ func cmdPush(dir, message, branchFlag string) {
 		m.Files[p] = lf.sha
 	}
 	saveMeta(dir, m)
-	fmt.Printf("pushed %s to %s/%s@%s: %s\n", short(commitSHA), owner, repo, branch, message)
-	fmt.Printf("  %d modified, %d added, %d deleted\n", len(modified), len(added), len(deleted))
+	if !emit(map[string]any{"pushed": true, "sha": commitSHA, "owner": owner,
+		"repo": repo, "branch": branch, "message": message,
+		"modified": strs(modified), "added": strs(added), "deleted": strs(deleted)}) {
+		fmt.Printf("pushed %s to %s/%s@%s: %s\n", short(commitSHA), owner, repo, branch, message)
+		fmt.Printf("  %d modified, %d added, %d deleted\n", len(modified), len(added), len(deleted))
+	}
 }
 
 func cmdPull(dir string, force bool) {
@@ -347,7 +397,7 @@ func cmdPull(dir string, force bool) {
 		plan, head = fetchComparePlan(m, local)
 	}
 	if plan != nil && m.BaseSHA != nil && head == *m.BaseSHA {
-		fmt.Println("already up to date")
+		emitPullUpToDate(m, head)
 		return
 	}
 	if plan == nil {
@@ -356,7 +406,7 @@ func cmdPull(dir string, force bool) {
 			fatal("remote branch %q is empty", m.Branch)
 		}
 		if m.BaseSHA != nil && head == *m.BaseSHA && !force {
-			fmt.Println("already up to date")
+			emitPullUpToDate(m, head)
 			return
 		}
 		var localArg map[string]localFile
@@ -369,9 +419,18 @@ func cmdPull(dir string, force bool) {
 	m.BaseSHA = &head
 	m.Files = plan.files
 	saveMeta(dir, m)
-	fmt.Printf("pulled %s/%s@%s -> %s  [%d updated, %d removed, %d renamed, %d unchanged]\n",
-		m.Owner, m.Repo, m.Branch, short(head),
-		len(plan.download), len(plan.remove), len(plan.renames), plan.unchanged)
+	renames := []map[string]any{}
+	for _, r := range plan.renames {
+		renames = append(renames, map[string]any{"from": r.from, "to": r.to})
+	}
+	if !emit(map[string]any{"pulled": true, "up_to_date": false,
+		"owner": m.Owner, "repo": m.Repo, "branch": m.Branch, "sha": head,
+		"updated": sortedKeys(plan.download), "removed": strs(plan.remove),
+		"renamed": renames, "unchanged": plan.unchanged}) {
+		fmt.Printf("pulled %s/%s@%s -> %s  [%d updated, %d removed, %d renamed, %d unchanged]\n",
+			m.Owner, m.Repo, m.Branch, short(head),
+			len(plan.download), len(plan.remove), len(plan.renames), plan.unchanged)
+	}
 }
 
 func cmdLog(repoSpec, branch string, n int) {
@@ -384,6 +443,7 @@ func cmdLog(repoSpec, branch string, n int) {
 	if err != nil {
 		fatal("%v", err)
 	}
+	commits := []map[string]any{}
 	for _, c := range toList(body) {
 		commit, _ := c["commit"].(map[string]any)
 		author, _ := commit["author"].(map[string]any)
@@ -392,8 +452,15 @@ func cmdLog(repoSpec, branch string, n int) {
 		if len(date) > 10 {
 			date = date[:10]
 		}
-		fmt.Printf("%s  %s  %s  %s\n", short(str(c, "sha")), date, str(author, "name"), msg)
+		if jsonOut {
+			commits = append(commits, map[string]any{"sha": str(c, "sha"),
+				"date": date, "author": str(author, "name"), "message": msg})
+		} else {
+			fmt.Printf("%s  %s  %s  %s\n", short(str(c, "sha")), date, str(author, "name"), msg)
+		}
 	}
+	emit(map[string]any{"owner": owner, "repo": repo, "branch": branch,
+		"commits": commits})
 }
 
 func cmdCreate(repoSpec string, public bool, description string) {
@@ -415,10 +482,14 @@ func cmdCreate(repoSpec string, public bool, description string) {
 		fatal("%v", err)
 	}
 	visibility := "public"
-	if priv, _ := body["private"].(bool); priv {
+	priv, _ := body["private"].(bool)
+	if priv {
 		visibility = "private"
 	}
-	fmt.Printf("created %s (%s): %s\n", str(body, "full_name"), visibility, str(body, "html_url"))
+	if !emit(map[string]any{"created": true, "full_name": str(body, "full_name"),
+		"visibility": visibility, "private": priv, "url": str(body, "html_url")}) {
+		fmt.Printf("created %s (%s): %s\n", str(body, "full_name"), visibility, str(body, "html_url"))
+	}
 }
 
 func readBodyFile(path string) string {
@@ -439,17 +510,21 @@ func cmdPR(repoSpec, title, head, base, bodyFile string, reviewers []string) {
 	if err != nil {
 		fatal("%v", err)
 	}
-	fmt.Printf("PR #%v: %s\n", formatNumber(body["number"]), str(body, "html_url"))
+	var got []string
 	if len(reviewers) > 0 {
-		n := 0
-		if f, ok := body["number"].(float64); ok {
-			n = int(f)
-		}
-		got, err := requestReviewers(owner, repo, n, reviewers)
+		var err error
+		got, err = requestReviewers(owner, repo, int(num(body["number"])), reviewers)
 		if err != nil {
 			fatal("PR created, but requesting review failed: %v", err)
 		}
-		fmt.Printf("requested review from: %s\n", strings.Join(got, ", "))
+	}
+	if !emit(map[string]any{"number": num(body["number"]), "url": str(body, "html_url"),
+		"owner": owner, "repo": repo, "title": title, "head": head, "base": base,
+		"reviewers": strs(got)}) {
+		fmt.Printf("PR #%v: %s\n", formatNumber(body["number"]), str(body, "html_url"))
+		if len(got) > 0 {
+			fmt.Printf("requested review from: %s\n", strings.Join(got, ", "))
+		}
 	}
 }
 
@@ -460,7 +535,10 @@ func cmdIssue(repoSpec, title, bodyFile string) {
 	if err != nil {
 		fatal("%v", err)
 	}
-	fmt.Printf("issue #%v: %s\n", formatNumber(body["number"]), str(body, "html_url"))
+	if !emit(map[string]any{"number": num(body["number"]), "url": str(body, "html_url"),
+		"owner": owner, "repo": repo, "title": title}) {
+		fmt.Printf("issue #%v: %s\n", formatNumber(body["number"]), str(body, "html_url"))
+	}
 }
 
 func formatNumber(v any) string {
@@ -494,4 +572,11 @@ func cmdAPI(method, path, jsonFile string) {
 	}
 	out, _ := json.Marshal(map[string]any{"status": status, "body": body})
 	fmt.Println(string(out))
+}
+
+func emitPullUpToDate(m *meta, head string) {
+	if !emit(map[string]any{"pulled": false, "up_to_date": true,
+		"owner": m.Owner, "repo": m.Repo, "branch": m.Branch, "sha": head}) {
+		fmt.Println("already up to date")
+	}
 }

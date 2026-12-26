@@ -100,6 +100,23 @@ func cmdRepoList(owner string, limit int) {
 			break
 		}
 	}
+	if jsonOut {
+		list := []map[string]any{}
+		for _, repo := range repos {
+			fork, _ := repo["fork"].(bool)
+			archived, _ := repo["archived"].(bool)
+			priv, _ := repo["private"].(bool)
+			list = append(list, map[string]any{"name": str(repo, "name"),
+				"full_name":  str(repo, "full_name"),
+				"visibility": repoVisibility(repo), "private": priv,
+				"fork": fork, "archived": archived,
+				"description": str(repo, "description"),
+				"updated_at":  str(repo, "updated_at"),
+				"url":         str(repo, "html_url")})
+		}
+		emit(map[string]any{"owner": owner, "repositories": list})
+		return
+	}
 	if len(repos) == 0 {
 		fmt.Printf("%s has no repositories\n", owner)
 		return
