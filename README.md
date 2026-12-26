@@ -58,6 +58,9 @@ mgit pull  [DIR] [--force]                 # refuses over local changes
 mgit log   OWNER/REPO [--branch B] [-n N]
 mgit create OWNER/REPO [--private|--public] [--description X]
 mgit pr    OWNER/REPO --title T --head B [--base main] [--body-file F]
+mgit pr list   OWNER/REPO [--state open|closed|all]
+mgit pr review OWNER/REPO#N --reviewer USER [--reviewer USER2]
+mgit pr merge  OWNER/REPO#N [--squash|--rebase]
 mgit issue OWNER/REPO --title T [--body-file F]
 mgit api   METHOD PATH [JSON_FILE]         # raw passthrough, 204-safe
 mgit --version
@@ -75,6 +78,8 @@ and binary files succinctly.
   `.wrangler/`, `.DS_Store`, `*.pyc`, and `.mgit.json` itself.
 - Executable bit (`100755`) is preserved both ways.
 - Large files download via the raw blob media type.
+- Blob uploads/downloads run 8-way parallel; unchanged files are
+  skipped by blob SHA on push and pull.
 - Pushing to an empty repo bootstraps via a placeholder file
   (the Git Data API returns 409 on empty repos), deleted again in
   the same commit.

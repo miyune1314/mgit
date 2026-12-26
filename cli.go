@@ -26,6 +26,9 @@ Commands:
   mgit log   OWNER/REPO [--branch B] [-n N]
   mgit create OWNER/REPO [--private|--public] [--description X]
   mgit pr    OWNER/REPO --title T --head B [--base main] [--body-file F]
+  mgit pr list   OWNER/REPO [--state open|closed|all]
+  mgit pr review OWNER/REPO#N --reviewer USER [--reviewer USER2]
+  mgit pr merge  OWNER/REPO#N [--squash|--rebase]
   mgit issue OWNER/REPO --title T [--body-file F]
   mgit api   METHOD PATH [JSON_FILE]
   mgit --version
@@ -160,6 +163,40 @@ func main() {
 		a := parseArgs(rest, []string{"description"}, []string{"private", "public"})
 		cmdCreate(a.requirePos(0, "OWNER/REPO"), a.bools["public"], a.flags["description"])
 	case "pr":
+		if len(rest) > 0 {
+			switch rest[0] {
+			case "list":
+				a := parseArgs(rest[1:], []string{"state"}, nil)
+				cmdPRList(a.requirePos(0, "OWNER/REPO"), a.flags["state"])
+				return
+			case "review":
+				var reviewers []string
+				var kept []string
+				for i := 1; i < len(rest); i++ {
+					if rest[i] == "--reviewer" && i+1 < len(rest) {
+						reviewers = append(reviewers, strings.Split(rest[i+1], ",")...)
+						i++
+					} else if strings.HasPrefix(rest[i], "--reviewer=") {
+						reviewers = append(reviewers, strings.Split(strings.TrimPrefix(rest[i], "--reviewer="), ",")...)
+					} else {
+						kept = append(kept, rest[i])
+					}
+				}
+				a := parseArgs(kept, nil, nil)
+				cmdPRReview(a.requirePos(0, "OWNER/REPO#N"), reviewers)
+				return
+			case "merge":
+				a := parseArgs(rest[1:], nil, []string{"squash", "rebase"})
+				method := "merge"
+				if a.bools["squash"] {
+					method = "squash"
+				} else if a.bools["rebase"] {
+					method = "rebase"
+				}
+				cmdPRMerge(a.requirePos(0, "OWNER/REPO#N"), method)
+				return
+			}
+		}
 		a := parseArgs(rest, []string{"title", "head", "base", "body-file"}, nil)
 		if a.flags["title"] == "" || a.flags["head"] == "" {
 			fatal("pr needs --title T --head B")

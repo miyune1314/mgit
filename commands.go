@@ -31,11 +31,10 @@ func cmdClone(repoSpec, dir, branch string) {
 	}
 	tree := fetchTree(owner, repo, head)
 	files := map[string]string{}
-	for _, path := range sortedKeys(tree) {
-		e := tree[path]
-		writeFile(dir, path, downloadBlob(owner, repo, e.sha), e.mode)
+	for path, e := range tree {
 		files[path] = e.sha
 	}
+	downloadFiles(owner, repo, dir, tree, sortedKeys(tree))
 	saveMeta(dir, &meta{Owner: owner, Repo: repo, Branch: branch, BaseSHA: &head, Files: files})
 	fmt.Printf("cloned %s/%s@%s (%s) -> %s  [%d files]\n", owner, repo, branch, short(head), dir, len(tree))
 }
@@ -242,10 +241,20 @@ func cmdPush(dir, message, branchFlag string) {
 			})
 		}
 	}
-	for _, path := range append(append([]string{}, modified...), added...) {
-		content, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(path)))
+	upload := append(append([]string{}, modified...), added...)
+	uploaded := make([]map[string]any, len(upload))
+	type uploadItem struct {
+		idx  int
+		path string
+	}
+	items := make([]uploadItem, len(upload))
+	for i, p := range upload {
+		items[i] = uploadItem{i, p}
+	}
+	if err := parallel(items, func(it uploadItem) error {
+		content, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(it.path)))
 		if err != nil {
-			fatal("%v", err)
+			return err
 		}
 		body, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/git/blobs", owner, repo),
 			map[string]any{
@@ -253,12 +262,16 @@ func cmdPush(dir, message, branchFlag string) {
 				"encoding": "base64",
 			})
 		if err != nil {
-			fatal("%v", err)
+			return err
 		}
-		treeEntries = append(treeEntries, map[string]any{
-			"path": path, "mode": local[path].mode, "type": "blob", "sha": str(body, "sha"),
-		})
+		uploaded[it.idx] = map[string]any{
+			"path": it.path, "mode": local[it.path].mode, "type": "blob", "sha": str(body, "sha"),
+		}
+		return nil
+	}); err != nil {
+		fatal("%v", err)
 	}
+	treeEntries = append(treeEntries, uploaded...)
 	for _, path := range deleted {
 		treeEntries = append(treeEntries, map[string]any{
 			"path": path, "mode": "100644", "type": "blob", "sha": nil,
@@ -344,10 +357,7 @@ func cmdPull(dir string, force bool) {
 			removed = append(removed, path)
 		}
 	}
-	for _, path := range changed {
-		e := tree[path]
-		writeFile(dir, path, downloadBlob(m.Owner, m.Repo, e.sha), e.mode)
-	}
+	downloadFiles(m.Owner, m.Repo, dir, tree, changed)
 	for _, path := range removed {
 		_ = os.Remove(filepath.Join(dir, filepath.FromSlash(path)))
 	}
