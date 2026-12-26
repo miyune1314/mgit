@@ -25,11 +25,13 @@ Commands:
   mgit pull  [DIR] [--force]
   mgit log   OWNER/REPO [--branch B] [-n N]
   mgit create OWNER/REPO [--private|--public] [--description X]
-  mgit pr    OWNER/REPO --title T --head B [--base main] [--body-file F]
+  mgit pr create OWNER/REPO --title T --head B [--base main] [--body-file F]
+                 [--reviewer USER]   # "mgit pr" alone also creates
   mgit pr list   OWNER/REPO [--state open|closed|all]
   mgit pr review OWNER/REPO#N --reviewer USER [--reviewer USER2]
   mgit pr merge  OWNER/REPO#N [--squash|--rebase]
-  mgit issue OWNER/REPO --title T [--body-file F]
+  mgit issue create OWNER/REPO --title T [--body-file F]
+  mgit issue list   OWNER/REPO [--state open|closed|all]
   mgit api   METHOD PATH [JSON_FILE]
   mgit --version
 `
@@ -43,6 +45,14 @@ type args struct {
 }
 
 func parseArgs(argv []string, valueFlags, boolFlags []string) *args {
+	a, err := parseArgsE(argv, valueFlags, boolFlags)
+	if err != nil {
+		fatal("%v", err)
+	}
+	return a
+}
+
+func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 	a := &args{flags: map[string]string{}, bools: map[string]bool{}}
 	isValue := map[string]bool{}
 	for _, f := range valueFlags {
@@ -74,19 +84,43 @@ func parseArgs(argv []string, valueFlags, boolFlags []string) *args {
 				if !hasValue {
 					i++
 					if i >= len(argv) {
-						fatal("flag --%s needs a value", name)
+						return nil, fmt.Errorf("flag --%s needs a value", name)
 					}
 					value = argv[i]
 				}
 				a.flags[name] = value
 			default:
-				fatal("unknown flag: %s", tok)
+				return nil, fmt.Errorf("unknown flag: %s", tok)
 			}
 			continue
 		}
 		a.pos = append(a.pos, tok)
 	}
-	return a
+	return a, nil
+}
+
+// extractReviewers pulls repeatable --reviewer USER flags (comma-
+// separated ok) out of argv, returning them and the remaining args.
+func extractReviewers(argv []string) (reviewers, kept []string) {
+	add := func(v string) {
+		for _, name := range strings.Split(v, ",") {
+			if name = strings.TrimSpace(name); name != "" {
+				reviewers = append(reviewers, name)
+			}
+		}
+	}
+	for i := 0; i < len(argv); i++ {
+		switch {
+		case argv[i] == "--reviewer" && i+1 < len(argv):
+			add(argv[i+1])
+			i++
+		case strings.HasPrefix(argv[i], "--reviewer="):
+			add(strings.TrimPrefix(argv[i], "--reviewer="))
+		default:
+			kept = append(kept, argv[i])
+		}
+	}
+	return reviewers, kept
 }
 
 func (a *args) posOr(i int, fallback string) string {
@@ -170,18 +204,7 @@ func main() {
 				cmdPRList(a.requirePos(0, "OWNER/REPO"), a.flags["state"])
 				return
 			case "review":
-				var reviewers []string
-				var kept []string
-				for i := 1; i < len(rest); i++ {
-					if rest[i] == "--reviewer" && i+1 < len(rest) {
-						reviewers = append(reviewers, strings.Split(rest[i+1], ",")...)
-						i++
-					} else if strings.HasPrefix(rest[i], "--reviewer=") {
-						reviewers = append(reviewers, strings.Split(strings.TrimPrefix(rest[i], "--reviewer="), ",")...)
-					} else {
-						kept = append(kept, rest[i])
-					}
-				}
+				reviewers, kept := extractReviewers(rest[1:])
 				a := parseArgs(kept, nil, nil)
 				cmdPRReview(a.requirePos(0, "OWNER/REPO#N"), reviewers)
 				return
@@ -195,21 +218,34 @@ func main() {
 				}
 				cmdPRMerge(a.requirePos(0, "OWNER/REPO#N"), method)
 				return
+			case "create":
+				rest = rest[1:]
 			}
 		}
-		a := parseArgs(rest, []string{"title", "head", "base", "body-file"}, nil)
+		reviewers, kept := extractReviewers(rest)
+		a := parseArgs(kept, []string{"title", "head", "base", "body-file"}, nil)
 		if a.flags["title"] == "" || a.flags["head"] == "" {
-			fatal("pr needs --title T --head B")
+			fatal("pr create needs --title T --head B")
 		}
 		base := a.flags["base"]
 		if base == "" {
 			base = "main"
 		}
-		cmdPR(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["head"], base, a.flags["body-file"])
+		cmdPR(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["head"], base, a.flags["body-file"], reviewers)
 	case "issue":
+		if len(rest) > 0 {
+			switch rest[0] {
+			case "list":
+				a := parseArgs(rest[1:], []string{"state"}, nil)
+				cmdIssueList(a.requirePos(0, "OWNER/REPO"), a.flags["state"])
+				return
+			case "create":
+				rest = rest[1:]
+			}
+		}
 		a := parseArgs(rest, []string{"title", "body-file"}, nil)
 		if a.flags["title"] == "" {
-			fatal("issue needs --title T")
+			fatal("issue create needs --title T")
 		}
 		cmdIssue(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["body-file"])
 	case "api":

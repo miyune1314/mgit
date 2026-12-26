@@ -429,7 +429,7 @@ func readBodyFile(path string) string {
 	return string(data)
 }
 
-func cmdPR(repoSpec, title, head, base, bodyFile string) {
+func cmdPR(repoSpec, title, head, base, bodyFile string, reviewers []string) {
 	owner, repo := splitRepo(repoSpec)
 	body, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/pulls", owner, repo),
 		map[string]any{"title": title, "head": head, "base": base, "body": readBodyFile(bodyFile)})
@@ -437,6 +437,17 @@ func cmdPR(repoSpec, title, head, base, bodyFile string) {
 		fatal("%v", err)
 	}
 	fmt.Printf("PR #%v: %s\n", formatNumber(body["number"]), str(body, "html_url"))
+	if len(reviewers) > 0 {
+		n := 0
+		if f, ok := body["number"].(float64); ok {
+			n = int(f)
+		}
+		got, err := requestReviewers(owner, repo, n, reviewers)
+		if err != nil {
+			fatal("PR created, but requesting review failed: %v", err)
+		}
+		fmt.Printf("requested review from: %s\n", strings.Join(got, ", "))
+	}
 }
 
 func cmdIssue(repoSpec, title, bodyFile string) {

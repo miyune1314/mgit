@@ -6,18 +6,71 @@ import (
 	"strings"
 )
 
-// parsePRSpec parses OWNER/REPO#N.
-func parsePRSpec(spec string) (string, string, int) {
+// parseNumberedSpec parses OWNER/REPO#N.
+func parseNumberedSpec(spec string) (string, string, int, error) {
 	hash := strings.LastIndex(spec, "#")
 	if hash < 0 {
-		fatal("expected OWNER/REPO#N, got: %q", spec)
+		return "", "", 0, fmt.Errorf("expected OWNER/REPO#N, got: %q", spec)
 	}
-	owner, repo := splitRepo(spec[:hash])
+	owner, repo, err := parseRepoSpec(spec[:hash])
+	if err != nil {
+		return "", "", 0, err
+	}
 	n, err := strconv.Atoi(spec[hash+1:])
 	if err != nil || n <= 0 {
-		fatal("invalid PR number in %q", spec)
+		return "", "", 0, fmt.Errorf("invalid number in %q", spec)
+	}
+	return owner, repo, n, nil
+}
+
+func parsePRSpec(spec string) (string, string, int) {
+	owner, repo, n, err := parseNumberedSpec(spec)
+	if err != nil {
+		fatal("%v", err)
 	}
 	return owner, repo, n
+}
+
+// normalizeState validates a list --state value; "" means open.
+func normalizeState(state string) (string, error) {
+	switch state {
+	case "":
+		return "open", nil
+	case "open", "closed", "all":
+		return state, nil
+	default:
+		return "", fmt.Errorf("invalid --state %q (want open|closed|all)", state)
+	}
+}
+
+func mustState(state string) string {
+	s, err := normalizeState(state)
+	if err != nil {
+		fatal("%v", err)
+	}
+	return s
+}
+
+// requestReviewers asks reviewers to review a PR and returns who is
+// actually recorded afterwards: requested_reviewers can silently
+// come back empty, so read it back instead of trusting the POST.
+func requestReviewers(owner, repo string, n int, reviewers []string) ([]string, error) {
+	_, err := callMap("POST",
+		fmt.Sprintf("/repos/%s/%s/pulls/%d/requested_reviewers", owner, repo, n),
+		map[string]any{"reviewers": reviewers})
+	if err != nil {
+		return nil, err
+	}
+	body, err := callMap("GET",
+		fmt.Sprintf("/repos/%s/%s/pulls/%d/requested_reviewers", owner, repo, n), nil)
+	if err != nil {
+		return nil, err
+	}
+	var got []string
+	for _, u := range toList(body["users"]) {
+		got = append(got, str(u, "login"))
+	}
+	return got, nil
 }
 
 func cmdPRReview(spec string, reviewers []string) {
@@ -25,32 +78,26 @@ func cmdPRReview(spec string, reviewers []string) {
 		fatal("pr review needs --reviewer USER (repeatable, comma-separated ok)")
 	}
 	owner, repo, n := parsePRSpec(spec)
-	_, err := callMap("POST",
-		fmt.Sprintf("/repos/%s/%s/pulls/%d/requested_reviewers", owner, repo, n),
-		map[string]any{"reviewers": reviewers})
+	got, err := requestReviewers(owner, repo, n, reviewers)
 	if err != nil {
 		fatal("%v", err)
-	}
-	// Verify it stuck: requested_reviewers can silently come back
-	// empty, so read it back and report what is actually there.
-	body, err := callMap("GET",
-		fmt.Sprintf("/repos/%s/%s/pulls/%d/requested_reviewers", owner, repo, n), nil)
-	if err != nil {
-		fatal("%v", err)
-	}
-	var got []string
-	for _, u := range toList(body["users"]) {
-		got = append(got, str(u, "login"))
 	}
 	fmt.Printf("requested review on %s/%s#%d from: %s\n",
 		owner, repo, n, strings.Join(got, ", "))
 }
 
+func formatPRLine(pr map[string]any) string {
+	user, _ := pr["user"].(map[string]any)
+	head, _ := pr["head"].(map[string]any)
+	base, _ := pr["base"].(map[string]any)
+	return fmt.Sprintf("#%-4s %-6s %s  (%s -> %s, by %s)",
+		formatNumber(pr["number"]), str(pr, "state"), str(pr, "title"),
+		str(head, "label"), str(base, "ref"), str(user, "login"))
+}
+
 func cmdPRList(repoSpec, state string) {
 	owner, repo := splitRepo(repoSpec)
-	if state == "" {
-		state = "open"
-	}
+	state = mustState(state)
 	_, body, err := call("GET",
 		fmt.Sprintf("/repos/%s/%s/pulls?state=%s&per_page=50", owner, repo, state),
 		nil, "", false)
@@ -59,16 +106,15 @@ func cmdPRList(repoSpec, state string) {
 	}
 	prs := toList(body)
 	if len(prs) == 0 {
-		fmt.Printf("%s/%s has no %s PRs\n", owner, repo, state)
+		label := state + " "
+		if state == "all" {
+			label = ""
+		}
+		fmt.Printf("%s/%s has no %sPRs\n", owner, repo, label)
 		return
 	}
 	for _, pr := range prs {
-		user, _ := pr["user"].(map[string]any)
-		head, _ := pr["head"].(map[string]any)
-		base, _ := pr["base"].(map[string]any)
-		fmt.Printf("#%-4s %-6s %s  (%s -> %s, by %s)\n",
-			formatNumber(pr["number"]), str(pr, "state"), str(pr, "title"),
-			str(head, "label"), str(base, "ref"), str(user, "login"))
+		fmt.Println(formatPRLine(pr))
 	}
 }
 

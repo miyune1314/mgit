@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-const version = "0.4.0"
+const version = "0.5.0"
 
 const metaName = ".mgit.json"
 
@@ -162,12 +162,21 @@ func str(m map[string]any, key string) string {
 
 // ---------------------------------------------------------------- helpers
 
-func splitRepo(spec string) (string, string) {
+// parseRepoSpec parses OWNER/REPO.
+func parseRepoSpec(spec string) (string, string, error) {
 	parts := strings.Split(strings.Trim(spec, "/"), "/")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		fatal("expected OWNER/REPO, got: %q", spec)
+		return "", "", fmt.Errorf("expected OWNER/REPO, got: %q", spec)
 	}
-	return parts[0], parts[1]
+	return parts[0], parts[1], nil
+}
+
+func splitRepo(spec string) (string, string) {
+	owner, repo, err := parseRepoSpec(spec)
+	if err != nil {
+		fatal("%v", err)
+	}
+	return owner, repo
 }
 
 func blobSHA(content []byte) string {
@@ -199,30 +208,48 @@ func short(sha string) string {
 	return sha
 }
 
+// parseMeta decodes .mgit.json contents.
+func parseMeta(data []byte) (*meta, error) {
+	var m meta
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil, err
+	}
+	if m.Files == nil {
+		m.Files = map[string]string{}
+	}
+	return &m, nil
+}
+
+// marshalMeta encodes .mgit.json contents. Sorted map keys and a
+// 2-space indent match the Python version's format; struct field
+// order differs from Python's sort_keys but the file stays
+// compatible both ways.
+func marshalMeta(m *meta) ([]byte, error) {
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
 func loadMeta(dir string) *meta {
 	data, err := os.ReadFile(filepath.Join(dir, metaName))
 	if err != nil {
 		fatal("no %s in %s - clone or init first", metaName, dir)
 	}
-	var m meta
-	if err := json.Unmarshal(data, &m); err != nil {
+	m, err := parseMeta(data)
+	if err != nil {
 		fatal("invalid %s in %s: %v", metaName, dir, err)
 	}
-	if m.Files == nil {
-		m.Files = map[string]string{}
-	}
-	return &m
+	return m
 }
 
 func saveMeta(dir string, m *meta) {
-	// Match the Python version's format: sorted keys, 2-space indent.
-	// encoding/json sorts map keys; struct field order differs from
-	// Python's sort_keys but the file stays compatible both ways.
-	data, err := json.MarshalIndent(m, "", "  ")
+	data, err := marshalMeta(m)
 	if err != nil {
 		fatal("save meta: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, metaName), append(data, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, metaName), data, 0o644); err != nil {
 		fatal("save meta: %v", err)
 	}
 }

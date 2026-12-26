@@ -57,14 +57,21 @@ mgit push  [DIR] -m "message" [--branch B] # default: branch in .mgit.json
 mgit pull  [DIR] [--force]                 # refuses over local changes
 mgit log   OWNER/REPO [--branch B] [-n N]
 mgit create OWNER/REPO [--private|--public] [--description X]
-mgit pr    OWNER/REPO --title T --head B [--base main] [--body-file F]
+mgit pr create OWNER/REPO --title T --head B [--base main] [--body-file F]
+               [--reviewer USER]   # "mgit pr" alone also creates
 mgit pr list   OWNER/REPO [--state open|closed|all]
 mgit pr review OWNER/REPO#N --reviewer USER [--reviewer USER2]
 mgit pr merge  OWNER/REPO#N [--squash|--rebase]
-mgit issue OWNER/REPO --title T [--body-file F]
+mgit issue create OWNER/REPO --title T [--body-file F]
+mgit issue list   OWNER/REPO [--state open|closed|all]
 mgit api   METHOD PATH [JSON_FILE]         # raw passthrough, 204-safe
 mgit --version
 ```
+
+`pr create --reviewer USER` (repeatable, comma-separated ok) requests
+review right after opening the PR and prints who is actually recorded.
+`issue list` filters out pull requests, which GitHub's issues endpoint
+also returns, and shows labels when present.
 
 `push --branch B` creates branch `B` from your base commit if it does
 not exist yet, and records it as the checkout's current branch in
