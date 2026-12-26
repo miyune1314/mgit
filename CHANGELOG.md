@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.11.0 — 2026-12-27
+
+- Proper Go package layout: no `.go` files in the repo root.
+  `cmd/mgit` is the thin entry point, all logic moved to
+  `internal/mgit` (package `mgit`, `Main()` entry). Install path
+  is now `go install github.com/zakonet/mgit/cmd/mgit@latest`;
+  release binaries are unchanged.
+
 ## v0.10.0 — 2026-12-27
 
 Grow-up release: completion, more GitHub surface, plugins.

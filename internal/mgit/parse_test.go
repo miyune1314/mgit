@@ -1,0 +1,181 @@
+package mgit
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestParseRepoSpec(t *testing.T) {
+	ok := map[string][2]string{
+		"zakonet/mgit":   {"zakonet", "mgit"},
+		"/zakonet/mgit/": {"zakonet", "mgit"},
+		"a/b.c-d_e":      {"a", "b.c-d_e"},
+	}
+	for spec, want := range ok {
+		owner, repo, err := parseRepoSpec(spec)
+		if err != nil || owner != want[0] || repo != want[1] {
+			t.Errorf("parseRepoSpec(%q) = %q,%q,%v want %q,%q", spec, owner, repo, err, want[0], want[1])
+		}
+	}
+	for _, spec := range []string{"", "mgit", "a/b/c", "a/", "/b", "/"} {
+		if _, _, err := parseRepoSpec(spec); err == nil {
+			t.Errorf("parseRepoSpec(%q): want error", spec)
+		}
+	}
+}
+
+func TestParseNumberedSpec(t *testing.T) {
+	owner, repo, n, err := parseNumberedSpec("zakonet/mgit#42")
+	if err != nil || owner != "zakonet" || repo != "mgit" || n != 42 {
+		t.Errorf("got %q,%q,%d,%v", owner, repo, n, err)
+	}
+	for _, spec := range []string{
+		"zakonet/mgit", "zakonet/mgit#", "zakonet/mgit#0",
+		"zakonet/mgit#-1", "zakonet/mgit#x", "mgit#1", "a/b/c#1", "#1",
+	} {
+		if _, _, _, err := parseNumberedSpec(spec); err == nil {
+			t.Errorf("parseNumberedSpec(%q): want error", spec)
+		}
+	}
+}
+
+func TestNormalizeState(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "open", "open": "open", "closed": "closed", "all": "all",
+	} {
+		got, err := normalizeState(in)
+		if err != nil || got != want {
+			t.Errorf("normalizeState(%q) = %q,%v want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"merged", "OPEN", "draft"} {
+		if _, err := normalizeState(in); err == nil {
+			t.Errorf("normalizeState(%q): want error", in)
+		}
+	}
+}
+
+func TestParseArgsInterleaved(t *testing.T) {
+	a, err := parseArgsE(
+		[]string{"zakonet/mgit", "--title", "hi there", "--head=feat", "--base", "main"},
+		[]string{"title", "head", "base"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a.pos, []string{"zakonet/mgit"}) {
+		t.Errorf("pos = %q", a.pos)
+	}
+	if a.flags["title"] != "hi there" || a.flags["head"] != "feat" || a.flags["base"] != "main" {
+		t.Errorf("flags = %v", a.flags)
+	}
+}
+
+func TestParseArgsBoolsAndShortFlags(t *testing.T) {
+	a, err := parseArgsE([]string{"-m", "msg", "--force", "dir"},
+		[]string{"m"}, []string{"force"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.flags["m"] != "msg" || !a.bools["force"] ||
+		!reflect.DeepEqual(a.pos, []string{"dir"}) {
+		t.Errorf("got pos=%q flags=%v bools=%v", a.pos, a.flags, a.bools)
+	}
+}
+
+func TestParseArgsDoubleDashAndLoneDash(t *testing.T) {
+	a, err := parseArgsE([]string{"--", "--not-a-flag", "-"},
+		[]string{"title"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a.pos, []string{"--not-a-flag", "-"}) {
+		t.Errorf("pos = %q", a.pos)
+	}
+}
+
+func TestParseArgsErrors(t *testing.T) {
+	if _, err := parseArgsE([]string{"--nope", "x"}, []string{"title"}, nil); err == nil {
+		t.Error("unknown flag: want error")
+	}
+	if _, err := parseArgsE([]string{"--title"}, []string{"title"}, nil); err == nil {
+		t.Error("missing value: want error")
+	}
+	if _, err := parseArgsE([]string{"--force"}, nil, nil); err == nil {
+		t.Error("bool not declared: want error")
+	}
+}
+
+func TestParseArgsPosOr(t *testing.T) {
+	a, err := parseArgsE([]string{"only"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.posOr(0, "fallback") != "only" || a.posOr(1, "fallback") != "fallback" {
+		t.Error("posOr mismatch")
+	}
+}
+
+func TestExtractReviewers(t *testing.T) {
+	reviewers, kept := extractReviewers([]string{
+		"zakonet/mgit", "--title", "T",
+		"--reviewer", "alice,bob", "--reviewer=carol", "--reviewer", " dave ,",
+	})
+	if !reflect.DeepEqual(reviewers, []string{"alice", "bob", "carol", "dave"}) {
+		t.Errorf("reviewers = %q", reviewers)
+	}
+	if !reflect.DeepEqual(kept, []string{"zakonet/mgit", "--title", "T"}) {
+		t.Errorf("kept = %q", kept)
+	}
+	reviewers, kept = extractReviewers([]string{"zakonet/mgit#1"})
+	if len(reviewers) != 0 || !reflect.DeepEqual(kept, []string{"zakonet/mgit#1"}) {
+		t.Errorf("no reviewers: got %q / %q", reviewers, kept)
+	}
+}
+
+func TestFormatNumber(t *testing.T) {
+	if formatNumber(float64(42)) != "42" || formatNumber(float64(0)) != "0" {
+		t.Error("formatNumber mismatch")
+	}
+}
+
+func TestFormatPRLine(t *testing.T) {
+	pr := map[string]any{
+		"number": float64(7), "state": "open", "title": "Add thing",
+		"user": map[string]any{"login": "alice"},
+		"head": map[string]any{"label": "alice:feat"},
+		"base": map[string]any{"ref": "main"},
+	}
+	want := "#7    open   Add thing  (alice:feat -> main, by alice)"
+	if got := formatPRLine(pr); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestFormatIssueLine(t *testing.T) {
+	issue := map[string]any{
+		"number": float64(3), "state": "closed", "title": "Bug",
+		"user": map[string]any{"login": "bob"},
+		"labels": []any{
+			map[string]any{"name": "bug"},
+			map[string]any{"name": "p1"},
+		},
+	}
+	want := "#3    closed Bug  (by bob)  [bug, p1]"
+	if got := formatIssueLine(issue); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	delete(issue, "labels")
+	want = "#3    closed Bug  (by bob)"
+	if got := formatIssueLine(issue); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestIsPullRequest(t *testing.T) {
+	if isPullRequest(map[string]any{"number": float64(1)}) {
+		t.Error("plain issue misdetected as PR")
+	}
+	if !isPullRequest(map[string]any{"pull_request": map[string]any{"url": "x"}}) {
+		t.Error("PR entry not detected")
+	}
+}

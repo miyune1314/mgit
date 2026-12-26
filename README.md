@@ -21,7 +21,7 @@ Download a binary from the
 from source:
 
 ```bash
-go install github.com/zakonet/mgit@latest
+go install github.com/zakonet/mgit/cmd/mgit@latest
 ```
 
 ## How it works

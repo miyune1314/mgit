@@ -24,7 +24,7 @@ jobs:
           go-version-file: go.mod
           cache: false # no dependencies, nothing to cache
       - name: gofmt
-        run: test -z "$(gofmt -l .)"
+        run: test -z "$(gofmt -l cmd internal)"
       - run: go vet ./...
       - run: go test -race ./...
 
@@ -47,4 +47,4 @@ jobs:
           CGO_ENABLED: "0"
           GOOS: ${{ matrix.goos }}
           GOARCH: amd64
-        run: go build -trimpath -o /tmp/mgit-${{ matrix.goos }} .
+        run: go build -trimpath -o /tmp/mgit-${{ matrix.goos }} ./cmd/mgit

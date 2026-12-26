@@ -7,14 +7,16 @@ Thanks for helping! mgit is a small, stdlib-only Go CLI — keep it that way.
 ```bash
 go vet ./...
 go test ./...
-go build -o mgit .
+go build -o mgit ./cmd/mgit
 ```
 
 - Go 1.24+, no third-party dependencies (please don't add any without discussion).
-- One command or concern per file (`push.go`, `pr.go`, `api.go`, ...).
+- Layout: `cmd/mgit` is the thin entry point, all logic lives in
+  `internal/mgit`. One command or concern per file there
+  (`push.go`, `pr.go`, `api.go`, ...); no `.go` files in the repo root.
 - Every command supports `--json`; new commands must too, with errors on stderr.
 - Add tests for parsing/logic changes. Network code stays behind `call`/`callMap`.
-- Run `gofmt -w .` before committing. CI checks formatting, vet, tests, and cross-compiles.
+- Run `gofmt -w cmd internal` before committing. CI checks formatting, vet, tests, and cross-compiles.
 
 ## Pull requests
 
