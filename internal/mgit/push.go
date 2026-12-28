@@ -1,11 +1,56 @@
 package mgit
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 )
+
+// Inline tree content: the Git Trees API accepts a "content"
+// string per entry and creates the blob server-side, so a whole
+// chunk of text files costs one mutative request instead of one
+// content-generating blob POST per file (the secondary-rate-limit
+// trigger). Binary or large files still go through the Blobs API
+// (base64), serialized and paced by call().
+const (
+	inlineMaxFileBytes  = 1 << 20 // per-file inline cap
+	inlineChunkBytes    = 8 << 20 // content bytes per tree request
+	inlineChunkMaxItems = 500     // entries per tree request
+)
+
+// inlineEligible reports whether content can ride inline in a
+// tree entry: it must survive JSON string encoding byte-exactly,
+// i.e. be valid UTF-8 without NULs, and be small enough.
+func inlineEligible(content []byte) bool {
+	return len(content) <= inlineMaxFileBytes &&
+		utf8.Valid(content) &&
+		!bytes.Contains(content, []byte{0})
+}
+
+// chunkTreeEntries splits entries into tree-sized chunks by total
+// inline content bytes and entry count. sizes[i] is entry i's
+// inline content size (0 for sha/deletion entries).
+func chunkTreeEntries(entries []map[string]any, sizes []int) [][]map[string]any {
+	var chunks [][]map[string]any
+	var cur []map[string]any
+	curBytes := 0
+	for i, e := range entries {
+		if len(cur) > 0 && (len(cur) >= inlineChunkMaxItems || curBytes+sizes[i] > inlineChunkBytes) {
+			chunks = append(chunks, cur)
+			cur = nil
+			curBytes = 0
+		}
+		cur = append(cur, e)
+		curBytes += sizes[i]
+	}
+	if len(cur) > 0 {
+		chunks = append(chunks, cur)
+	}
+	return chunks
+}
 
 func authorPayload() map[string]any {
 	return map[string]any{"name": authorName, "email": authorEmail}
@@ -69,54 +114,72 @@ func cmdPush(dir, message, branchFlag string) {
 			})
 		}
 	}
+	// Build tree entries: text files inline (batched into tree
+	// requests below), binary/large files as individual blobs.
+	// Identical binary contents upload once. Blob POSTs are
+	// serialized and paced inside call().
 	upload := append(append([]string{}, modified...), added...)
-	uploaded := make([]map[string]any, len(upload))
-	type uploadItem struct {
-		idx  int
-		path string
-	}
-	items := make([]uploadItem, len(upload))
-	for i, p := range upload {
-		items[i] = uploadItem{i, p}
-	}
-	if err := parallel(items, func(it uploadItem) error {
-		content, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(it.path)))
+	entrySizes := make([]int, len(treeEntries))
+	blobByContent := map[string]string{}
+	for _, path := range upload {
+		content, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(path)))
 		if err != nil {
-			return err
+			fatal("%v", err)
 		}
-		body, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/git/blobs", owner, repo),
-			map[string]any{
-				"content":  base64.StdEncoding.EncodeToString(content),
-				"encoding": "base64",
-			})
-		if err != nil {
-			return err
+		entry := map[string]any{"path": path, "mode": local[path].mode, "type": "blob"}
+		size := 0
+		if inlineEligible(content) {
+			entry["content"] = string(content)
+			size = len(content)
+		} else {
+			key := blobSHA(content)
+			sha, seen := blobByContent[key]
+			if !seen {
+				body, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/git/blobs", owner, repo),
+					map[string]any{
+						"content":  base64.StdEncoding.EncodeToString(content),
+						"encoding": "base64",
+					})
+				if err != nil {
+					fatal("%v", err)
+				}
+				sha = str(body, "sha")
+				blobByContent[key] = sha
+			}
+			entry["sha"] = sha
 		}
-		uploaded[it.idx] = map[string]any{
-			"path": it.path, "mode": local[it.path].mode, "type": "blob", "sha": str(body, "sha"),
-		}
-		return nil
-	}); err != nil {
-		fatal("%v", err)
+		treeEntries = append(treeEntries, entry)
+		entrySizes = append(entrySizes, size)
 	}
-	treeEntries = append(treeEntries, uploaded...)
 	for _, path := range deleted {
 		treeEntries = append(treeEntries, map[string]any{
 			"path": path, "mode": "100644", "type": "blob", "sha": nil,
 		})
+		entrySizes = append(entrySizes, 0)
 	}
-	treePayload := map[string]any{"tree": treeEntries}
+	// Create the tree in chunks, chaining base_tree so each chunk
+	// builds on the previous one. Normally a single request.
+	baseTree := ""
 	if head != "" {
 		commit, err := callMap("GET", fmt.Sprintf("/repos/%s/%s/git/commits/%s", owner, repo, head), nil)
 		if err != nil {
 			fatal("%v", err)
 		}
 		tree, _ := commit["tree"].(map[string]any)
-		treePayload["base_tree"] = str(tree, "sha")
+		baseTree = str(tree, "sha")
 	}
-	tree, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/git/trees", owner, repo), treePayload)
-	if err != nil {
-		fatal("%v", err)
+	var tree map[string]any
+	for _, chunk := range chunkTreeEntries(treeEntries, entrySizes) {
+		treePayload := map[string]any{"tree": chunk}
+		if baseTree != "" {
+			treePayload["base_tree"] = baseTree
+		}
+		var err error
+		tree, err = callMap("POST", fmt.Sprintf("/repos/%s/%s/git/trees", owner, repo), treePayload)
+		if err != nil {
+			fatal("%v", err)
+		}
+		baseTree = str(tree, "sha")
 	}
 	parents := []string{}
 	if head != "" {

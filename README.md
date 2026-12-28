@@ -172,8 +172,15 @@ drive mgit without rediscovering the CLI.
   `.wrangler/`, `.DS_Store`, `*.pyc`, and `.mgit.json` itself.
 - Executable bit (`100755`) is preserved both ways.
 - Large files download via the raw blob media type.
-- Blob uploads/downloads run 8-way parallel; unchanged files are
-  skipped by blob SHA on push and pull.
+- Downloads run 8-way parallel; unchanged files are skipped by
+  blob SHA on push and pull. Pushes batch text files inline into
+  tree creation instead of one blob POST per file, mutative
+  requests are serialized and paced 1s apart, and rate-limit
+  responses retry per GitHub's guidance (`retry-after`, then
+  `x-ratelimit-reset`, then exponential backoff from one minute) —
+  pushing hundreds of files no longer trips secondary rate
+  limits. `MGIT_MUTATIVE_DELAY_MS` / `MGIT_RATE_LIMIT_RETRIES`
+  tune this.
 - Pushing to an empty repo bootstraps via a placeholder file
   (the Git Data API returns 409 on empty repos), deleted again in
   the same commit.

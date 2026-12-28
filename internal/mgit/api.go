@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const version = "0.11.0"
+const version = "0.12.0"
 
 const metaName = ".mgit.json"
 
@@ -65,74 +65,105 @@ var httpClient = &http.Client{
 	},
 }
 
+// apiBase is the GitHub API root; MGIT_API_BASE overrides it
+// (GitHub Enterprise, or a test server).
+var apiBase = envOr("MGIT_API_BASE", "https://api.github.com")
+
 // call performs one GitHub API request and returns (status, body).
 // Body is decoded JSON (map/slice/...) unless raw is set, in which
 // case it is []byte. Empty bodies (e.g. 204) return nil.
+//
+// Mutative requests are serialized and paced at least
+// mutativeDelay apart, and rate-limit responses (403/429) are
+// retried per GitHub's documented guidance — see ratelimit.go.
 func call(method, path string, payload any, accept string, raw bool) (int, any, error) {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
-	var bodyReader io.Reader
+	var payloadData []byte
 	if payload != nil {
 		data, err := json.Marshal(payload)
 		if err != nil {
 			return 0, nil, err
 		}
-		bodyReader = bytes.NewReader(data)
-	}
-	req, err := http.NewRequest(method, "https://api.github.com"+path, bodyReader)
-	if err != nil {
-		return 0, nil, err
+		payloadData = data
 	}
 	if accept == "" {
 		accept = "application/vnd.github+json"
 	}
-	req.Header.Set("Accept", accept)
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "muse-mgit")
-
 	token := os.Getenv("MGIT_TOKEN")
 	if token == "" {
 		token = os.Getenv("GITHUB_TOKEN")
 	}
 	if token == "" {
+		var err error
 		token, err = surrogateToken()
 		if err != nil {
 			return 0, nil, err
 		}
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
 
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return 0, nil, err
+	mutative := isMutative(method)
+	if mutative {
+		mutativeMu.Lock()
+		defer mutativeMu.Unlock()
 	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return resp.StatusCode, nil, err
-	}
-	if resp.StatusCode >= 400 {
-		parsed := map[string]any{}
-		_ = json.Unmarshal(data, &parsed)
-		msg, _ := parsed["message"].(string)
-		if msg == "" {
-			msg = resp.Status
+	for attempt := 0; ; attempt++ {
+		if mutative {
+			paceMutative()
 		}
-		return resp.StatusCode, nil, &apiError{Status: resp.StatusCode, Message: msg, Body: parsed}
+		var bodyReader io.Reader
+		if payloadData != nil {
+			bodyReader = bytes.NewReader(payloadData)
+		}
+		req, err := http.NewRequest(method, apiBase+path, bodyReader)
+		if err != nil {
+			return 0, nil, err
+		}
+		req.Header.Set("Accept", accept)
+		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", "muse-mgit")
+		req.Header.Set("Authorization", "Bearer "+token)
+
+		resp, err := httpClient.Do(req)
+		if mutative {
+			lastMutativeEnd = nowFn()
+		}
+		if err != nil {
+			return 0, nil, err
+		}
+		data, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			return resp.StatusCode, nil, err
+		}
+		if resp.StatusCode >= 400 {
+			parsed := map[string]any{}
+			_ = json.Unmarshal(data, &parsed)
+			msg, _ := parsed["message"].(string)
+			if msg == "" {
+				msg = resp.Status
+			}
+			if wait, ok := rateLimitWait(resp.StatusCode, resp.Header, msg, attempt); ok && attempt < rateLimitRetries {
+				noteRateLimitRetry(resp.StatusCode, wait, attempt)
+				sleepFn(wait)
+				continue
+			}
+			return resp.StatusCode, nil, &apiError{Status: resp.StatusCode, Message: msg, Body: parsed}
+		}
+		if raw {
+			return resp.StatusCode, data, nil
+		}
+		if len(bytes.TrimSpace(data)) == 0 {
+			return resp.StatusCode, nil, nil
+		}
+		var decoded any
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			return resp.StatusCode, nil, err
+		}
+		return resp.StatusCode, decoded, nil
 	}
-	if raw {
-		return resp.StatusCode, data, nil
-	}
-	if len(bytes.TrimSpace(data)) == 0 {
-		return resp.StatusCode, nil, nil
-	}
-	var decoded any
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		return resp.StatusCode, nil, err
-	}
-	return resp.StatusCode, decoded, nil
 }
 
 // callMap is call() for endpoints returning a JSON object.

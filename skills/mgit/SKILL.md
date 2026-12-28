@@ -97,5 +97,11 @@ effect.
 - Private-repo forks stay private; listing them needs the
   authenticated endpoint (`mgit repo list YOURUSER` handles this,
   the public `/users/...` endpoint does not show private repos).
-- Executable bit is preserved; blob transfer is 8-way parallel;
-  unchanged files are skipped by SHA on push and pull.
+- Executable bit is preserved; downloads are 8-way parallel;
+  unchanged files are skipped by SHA on push and pull. Pushes
+  batch text files inline into tree creation (binary/large files
+  upload as deduplicated blobs), mutative requests are serialized
+  and paced 1s apart, and rate-limit responses retry with
+  GitHub's documented backoff — a push may therefore pause and
+  print rate-limit progress on stderr; let it finish instead of
+  retrying in parallel.

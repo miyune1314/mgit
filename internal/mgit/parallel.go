@@ -7,9 +7,10 @@ import (
 	"sync"
 )
 
-// Bounded concurrency for blob transfer. GitHub secondary rate
-// limits kick in around 100 concurrent requests; 8 is plenty to
-// hide per-request latency without tripping them.
+// Bounded concurrency for blob downloads (GETs). Mutative
+// requests never go through here: call() serializes and paces
+// them, and push batches text files inline into tree creation
+// (see ratelimit.go / push.go).
 const transferWorkers = 8
 
 // parallel runs fn for each item with bounded concurrency and

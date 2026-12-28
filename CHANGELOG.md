@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.12.0 — 2026-12-28
+
+Secondary-rate-limit hardening, per GitHub's REST API best
+practices. Pushing a few hundred files used to fire one
+content-generating blob POST per file, 8-way parallel — exactly
+what secondary limits (about 80 content-generating requests per
+minute, mutative requests spaced at least a second apart) reject.
+
+- Text files (valid UTF-8, up to 1 MiB) now ride inline in tree
+  creation (`content` entries, chunked at 8 MiB / 500 entries per
+  request), so a 341-file push is a handful of mutative requests
+  instead of 341. Binary/large files still upload as blobs,
+  deduplicated by content.
+- All mutative requests (POST/PATCH/PUT/DELETE) are serialized
+  and paced at least 1s apart (`MGIT_MUTATIVE_DELAY_MS`
+  overrides).
+- Rate-limit responses (403/429) retry following GitHub's
+  guidance: honor `retry-after`, else wait until
+  `x-ratelimit-reset` when remaining is 0, else wait at least a
+  minute with exponential backoff; up to 3 retries
+  (`MGIT_RATE_LIMIT_RETRIES` overrides), progress on stderr.
+- `MGIT_API_BASE` overrides the API root (Enterprise/tests).
+
 ## v0.11.0 — 2026-12-27
 
 - Proper Go package layout: no `.go` files in the repo root.
