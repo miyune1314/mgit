@@ -53,7 +53,8 @@ Commit author defaults can be overridden with `MGIT_AUTHOR_NAME` /
   "json": false,
   "ignore_dirs": ["dist", "public"],
   "ignore_files": ["db.json"],
-  "ignore_suffixes": [".log"]
+  "ignore_suffixes": [".log"],
+  "signing_key": "~/.ssh/id_ed25519"
 }
 ```
 
@@ -72,9 +73,13 @@ When an SSH signing key is available, `push` signs the commit
 and rulesets requiring signatures accept it. Register the public
 key on GitHub as an SSH signing key first. Key lookup, first hit
 wins: `$MGIT_SIGNING_KEY`, config `"signing_key"`, then
-`~/.ssh/miyune_signing_ed25519` / `~/.ssh/id_ed25519`. Set
-`MGIT_SIGNING_KEY=off` to disable. Only unencrypted ed25519 keys
-are supported; without a usable key, pushes stay unsigned.
+`~/.ssh/miyune_signing_ed25519` / `~/.ssh/id_ed25519`. A leading
+`~/` in an env/config path expands to your home directory. Set
+`MGIT_SIGNING_KEY=off` (or `"signing_key": "off"` in config) to
+disable; `mgit config` shows the effective `signing_key` (`off`
+when disabled, `(none)` when no key was found). Only unencrypted
+ed25519 keys are supported; without a usable key, pushes stay
+unsigned.
 
 ## Auth
 
@@ -197,18 +202,15 @@ drive mgit without rediscovering the CLI.
   responses retry per GitHub's guidance (`retry-after`, then
   `x-ratelimit-reset`, then exponential backoff from one minute) —
   pushing hundreds of files no longer trips secondary rate
-  limits. `MGIT_MUTATIVE_DELAY_MS` / `MGIT_RATE_LIMIT_RETRIES`
-  tune this.
+  limits. `MGIT_MUTATIVE_DELAY_MS` (default 1000; 0 disables
+  pacing) and `MGIT_RATE_LIMIT_RETRIES` (default 3; 0 disables
+  retries) tune this.
 - Pushing to an empty repo bootstraps via a placeholder file
   (the Git Data API returns 409 on empty repos), deleted again in
   the same commit.
 - No merge/rebase. Pull, re-apply, push.
 - The original Python implementation lives in `legacy/mgit.py`;
   `.mgit.json` files are interchangeable between the two.
-
-## License
-
-MIT © ZakoDevTeam
 
 ## Contributing
 
@@ -217,4 +219,4 @@ Community standards: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © ZakoDevTeam

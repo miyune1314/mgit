@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Fix: a leading `~/` in `$MGIT_SIGNING_KEY` / config
+  `"signing_key"` now expands to the home directory, as
+  `config.example.json` always implied — previously such a path
+  silently failed to load and pushes stayed unsigned.
+  `mgit config` now also reports the effective `signing_key`
+  (resolved path, `off`, or `(none)`), and the README / agent
+  skill document signing, rate-limit tuning defaults, and the
+  full config field list consistently.
+
 ## v0.14.0 — 2026-12-29
 
 - Commit signing: `push` now SSH-signs the commit it creates
