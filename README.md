@@ -65,6 +65,17 @@ tracked files are never dropped by an ignore rule.
 `mgit config` prints the effective configuration. See
 `config.example.json`.
 
+### Commit signing
+
+When an SSH signing key is available, `push` signs the commit
+(SSH signature, `git` namespace), so GitHub shows it as Verified
+and rulesets requiring signatures accept it. Register the public
+key on GitHub as an SSH signing key first. Key lookup, first hit
+wins: `$MGIT_SIGNING_KEY`, config `"signing_key"`, then
+`~/.ssh/miyune_signing_ed25519` / `~/.ssh/id_ed25519`. Set
+`MGIT_SIGNING_KEY=off` to disable. Only unencrypted ed25519 keys
+are supported; without a usable key, pushes stay unsigned.
+
 ## Auth
 
 Set `MGIT_TOKEN` (or `GITHUB_TOKEN`) to a GitHub token with repo

@@ -32,6 +32,7 @@ type fileConfig struct {
 	IgnoreDirs     []string `json:"ignore_dirs"`
 	IgnoreFiles    []string `json:"ignore_files"`
 	IgnoreSuffixes []string `json:"ignore_suffixes"`
+	SigningKey     string   `json:"signing_key"`
 }
 
 var (
