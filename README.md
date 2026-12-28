@@ -57,8 +57,11 @@ Commit author defaults can be overridden with `MGIT_AUTHOR_NAME` /
 }
 ```
 
-`ignore_*` entries extend the built-in ignore list — mgit does not
-read `.gitignore`, so this is where generated output gets excluded.
+`ignore_*` entries extend the built-in ignore list. The repo's
+`.gitignore` files are honored too (directory rules, wildcards,
+`**`, negation, nested files, root-anchored patterns), so
+generated output like Hexo's `public/` is excluded automatically;
+tracked files are never dropped by an ignore rule.
 `mgit config` prints the effective configuration. See
 `config.example.json`.
 
@@ -169,7 +172,11 @@ drive mgit without rediscovering the CLI.
 ## Notes / limits
 
 - Ignored locally: `.git/`, `node_modules/`, `__pycache__/`,
-  `.wrangler/`, `.DS_Store`, `*.pyc`, and `.mgit.json` itself.
+  `.wrangler/`, `.DS_Store`, `*.pyc`, `.mgit.json` itself, config
+  `ignore_*`, and anything matched by the repo's `.gitignore`
+  files (per-directory only; no global excludes file). Ignored
+  files are left on disk, just out of status/push; tracked files
+  stay tracked even if a pattern matches them.
 - Executable bit (`100755`) is preserved both ways.
 - Large files download via the raw blob media type.
 - Downloads run 8-way parallel; unchanged files are skipped by

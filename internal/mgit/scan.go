@@ -12,50 +12,102 @@ type localFile struct {
 	mode string
 }
 
-// scanLocal returns {relpath: {sha, mode}} for non-ignored local files.
-func scanLocal(dir string) map[string]localFile {
+// scanLocal returns {relpath: {sha, mode}} for local files that
+// are not ignored. Ignoring comes from the built-in lists, the
+// config ignore_* extensions, and the repo's .gitignore files
+// (see gitignore.go). Ignored files are only left out of the
+// result; nothing on disk is touched. Tracked files (keys of
+// tracked, the base tree) are exempt from every ignore rule,
+// matching git: adding a pattern never drops a file the repo
+// already has. Excluded directories are pruned without reading
+// them, unless they contain tracked files, in which case the
+// walk descends for those files only.
+func scanLocal(dir string, tracked map[string]string) map[string]localFile {
+	// Ancestor directories of tracked files, for prune checks.
+	trackedDirs := map[string]bool{}
+	for p := range tracked {
+		for d := p; ; {
+			i := strings.LastIndexByte(d, '/')
+			if i < 0 {
+				break
+			}
+			d = d[:i]
+			if trackedDirs[d] {
+				break
+			}
+			trackedDirs[d] = true
+		}
+	}
 	out := map[string]localFile{}
-	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if path != dir && ignoreDirs[d.Name()] {
-				return filepath.SkipDir
+	var walk func(absDir, relDir string, patterns []ignorePattern, excluded bool) error
+	walk = func(absDir, relDir string, patterns []ignorePattern, excluded bool) error {
+		if !excluded {
+			own, err := loadGitignore(absDir, relDir)
+			if err != nil {
+				return err
 			}
-			return nil
-		}
-		if ignoreFiles[d.Name()] {
-			return nil
-		}
-		for _, suf := range ignoreSuffixes {
-			if strings.HasSuffix(d.Name(), suf) {
-				return nil
+			if len(own) > 0 {
+				// Copy: sibling subtrees must not see each
+				// other's patterns via a shared backing array.
+				patterns = append(append([]ignorePattern{}, patterns...), own...)
 			}
 		}
-		content, err := os.ReadFile(path)
+		entries, err := os.ReadDir(absDir)
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
+		for _, e := range entries {
+			rel := e.Name()
+			if relDir != "" {
+				rel = relDir + "/" + e.Name()
+			}
+			if e.IsDir() {
+				childExcluded := excluded || ignoreDirs[e.Name()] ||
+					gitignored(patterns, rel, true)
+				if childExcluded && !trackedDirs[rel] {
+					continue
+				}
+				if err := walk(filepath.Join(absDir, e.Name()), rel, patterns, childExcluded); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, ok := tracked[rel]; !ok {
+				if excluded || ignoreFiles[e.Name()] ||
+					gitignored(patterns, rel, false) {
+					continue
+				}
+				skip := false
+				for _, suf := range ignoreSuffixes {
+					if strings.HasSuffix(e.Name(), suf) {
+						skip = true
+						break
+					}
+				}
+				if skip {
+					continue
+				}
+			}
+			content, err := os.ReadFile(filepath.Join(absDir, e.Name()))
+			if err != nil {
+				return err
+			}
+			mode := "100644"
+			if info, err := e.Info(); err == nil && info.Mode()&0o111 != 0 {
+				mode = "100755"
+			}
+			out[rel] = localFile{sha: blobSHA(content), mode: mode}
 		}
-		mode := "100644"
-		if info, err := d.Info(); err == nil && info.Mode()&0o111 != 0 {
-			mode = "100755"
-		}
-		out[filepath.ToSlash(rel)] = localFile{sha: blobSHA(content), mode: mode}
 		return nil
-	})
-	if err != nil {
+	}
+	if err := walk(dir, "", nil, false); err != nil {
 		fatal("scan %s: %v", dir, err)
 	}
 	return out
 }
 
 func diffLocal(dir string, m *meta) (modified, added, deleted []string, local map[string]localFile) {
-	local = scanLocal(dir)
+	local = scanLocal(dir, m.Files)
 	for p, baseSHA := range m.Files {
 		if lf, ok := local[p]; ok {
 			if lf.sha != baseSHA {

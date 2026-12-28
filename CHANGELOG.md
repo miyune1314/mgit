@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.13.0 — 2026-12-29
+
+- `.gitignore` support: status, diff, push and pull now honor
+  the repo's per-directory `.gitignore` files with git's
+  semantics — directory rules (`public/`), wildcards (`*.log`),
+  `**` patterns, negation (`!important.log`), nested
+  `.gitignore` files scoped to their subtree, root-anchored
+  patterns (`/dist`), comments and escapes. Generated output
+  no longer needs deleting before a push. Ignored files stay on
+  disk, only out of the status/push set; tracked files are
+  exempt, so adding a pattern never drops a file the repo
+  already has. The global excludes file and `.git/info/exclude`
+  are not read. Config `ignore_*` and the built-in ignores keep
+  working as before.
+
 ## v0.12.0 — 2026-12-28
 
 Secondary-rate-limit hardening, per GitHub's REST API best
