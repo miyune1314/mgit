@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 	"unicode/utf8"
 )
 
@@ -185,14 +186,34 @@ func cmdPush(dir, message, branchFlag string) {
 	if head != "" {
 		parents = []string{head}
 	}
+	commitPayload := map[string]any{
+		"message":   message,
+		"tree":      str(tree, "sha"),
+		"parents":   parents,
+		"author":    authorPayload(),
+		"committer": authorPayload(),
+	}
+	// Sign when a key is available: pin author/committer dates so
+	// the commit object GitHub builds matches the signed bytes.
+	if keyPath := signingKeyPath(); keyPath != "" {
+		if key, err := loadSigningKey(keyPath); err == nil {
+			// GitHub normalizes ident timezones to UTC in the
+			// commit object, so sign the UTC rendering.
+			now := time.Now().UTC()
+			ident := map[string]any{
+				"name":  authorName,
+				"email": authorEmail,
+				"date":  now.Format(time.RFC3339),
+			}
+			commitPayload["author"] = ident
+			commitPayload["committer"] = ident
+			content := commitContent(str(tree, "sha"), parents,
+				authorName, authorEmail, now, message)
+			commitPayload["signature"] = sshSignGit(key, content)
+		}
+	}
 	commit, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/git/commits", owner, repo),
-		map[string]any{
-			"message":   message,
-			"tree":      str(tree, "sha"),
-			"parents":   parents,
-			"author":    authorPayload(),
-			"committer": authorPayload(),
-		})
+		commitPayload)
 	if err != nil {
 		fatal("%v", err)
 	}

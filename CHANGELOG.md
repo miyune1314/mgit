@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.14.0 — 2026-12-29
+
+- Commit signing: `push` now SSH-signs the commit it creates
+  when a signing key is available (`$MGIT_SIGNING_KEY`, config
+  `"signing_key"`, or `~/.ssh/miyune_signing_ed25519` /
+  `~/.ssh/id_ed25519`; `MGIT_SIGNING_KEY=off` disables).
+  Author/committer dates are pinned so the signed bytes match
+  the commit object GitHub builds; commits show as Verified and
+  satisfy signature-requiring rulesets. Unencrypted ed25519 keys
+  only; no key means unsigned, exactly as before.
+
 ## v0.13.0 — 2026-12-29
 
 - `.gitignore` support: status, diff, push and pull now honor
