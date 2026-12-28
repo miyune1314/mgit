@@ -82,11 +82,13 @@ effect.
 
 ## Gotchas
 
-- **mgit does not read `.gitignore`.** Generated output (Hexo
-  `public/`, `db.json`, build dirs) will be pushed unless deleted
-  first or added to config `ignore_*`. Built-in ignores only:
-  `.git/`, `node_modules/`, `__pycache__/`, `.wrangler/`,
-  `.DS_Store`, `*.pyc`, `.mgit.json`.
+- **mgit reads `.gitignore`** (v0.13.0+): per-directory files,
+  directory rules, wildcards, `**`, negation, anchored patterns.
+  Generated output (Hexo `public/`, build dirs) is excluded from
+  status/push automatically and left on disk; tracked files are
+  exempt. Built-in ignores also apply: `.git/`, `node_modules/`,
+  `__pycache__/`, `.wrangler/`, `.DS_Store`, `*.pyc`,
+  `.mgit.json`, plus config `ignore_*`.
 - **No merge/rebase.** If the remote moved, push refuses; pull,
   re-apply, push. `pull` refuses over local changes unless
   `--force` (which overwrites them).
