@@ -75,7 +75,10 @@ func TestSSHSignGitVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &sshReader{b: blob}
+	if string(blob[:6]) != "SSHSIG" {
+		t.Fatalf("missing SSHSIG magic: %q", blob[:6])
+	}
+	r := &sshReader{b: blob, off: 6}
 	version, err := r.u32()
 	if err != nil || version != 1 {
 		t.Fatalf("version = %d, err = %v", version, err)

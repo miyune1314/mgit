@@ -197,7 +197,9 @@ func cmdPush(dir, message, branchFlag string) {
 	// the commit object GitHub builds matches the signed bytes.
 	if keyPath := signingKeyPath(); keyPath != "" {
 		if key, err := loadSigningKey(keyPath); err == nil {
-			now := time.Now()
+			// GitHub normalizes ident timezones to UTC in the
+			// commit object, so sign the UTC rendering.
+			now := time.Now().UTC()
 			ident := map[string]any{
 				"name":  authorName,
 				"email": authorEmail,

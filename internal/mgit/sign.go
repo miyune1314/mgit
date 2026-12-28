@@ -197,6 +197,7 @@ func sshSignGit(key ed25519.PrivateKey, message []byte) string {
 	sigBlob := append(sshString([]byte("ssh-ed25519")), sshString(sig)...)
 
 	var blob []byte
+	blob = append(blob, []byte("SSHSIG")...)
 	blob = append(blob, 0, 0, 0, 1) // version
 	blob = append(blob, sshString(pubBlob)...)
 	blob = append(blob, sshString([]byte("git"))...)
