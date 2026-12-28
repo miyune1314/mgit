@@ -60,7 +60,11 @@ Every command accepts --json for one structured JSON object on
 stdout (errors as {"error": ...} on stderr); --no-json overrides a
 "json": true config default. Config: $MGIT_CONFIG or
 ~/.config/mgit/config.json (author_name, author_email,
-default_branch, json, ignore_dirs/files/suffixes).
+default_branch, json, ignore_dirs/files/suffixes, signing_key).
+push SSH-signs its commit when a signing key is available
+($MGIT_SIGNING_KEY, config signing_key, ~/.ssh/id_ed25519);
+MGIT_SIGNING_KEY=off disables. "mgit config" shows the effective
+signing_key.
 `
 
 // args is a tiny flag parser: positional args and --flag value /

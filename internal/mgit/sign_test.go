@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/pem"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -132,5 +134,60 @@ func TestCommitContent(t *testing.T) {
 		"\nfeat: x"
 	if got != want {
 		t.Fatalf("commitContent:\n%q\nwant:\n%q", got, want)
+	}
+}
+
+func TestSigningKeyPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	oldCfg := cfg
+	defer func() { cfg = oldCfg }()
+
+	// "~/..." from the environment expands to the home directory,
+	// matching config.example.json.
+	t.Setenv("MGIT_SIGNING_KEY", "~/.ssh/custom_ed25519")
+	cfg = fileConfig{SigningKey: "~/from-config"}
+	if got, want := signingKeyPath(), filepath.Join(home, ".ssh", "custom_ed25519"); got != want {
+		t.Fatalf("env signing key: got %q, want %q", got, want)
+	}
+	// Env "off" wins over config and reports as off.
+	t.Setenv("MGIT_SIGNING_KEY", "off")
+	if got := signingKeyPath(); got != "" {
+		t.Fatalf("env off: got %q, want empty", got)
+	}
+	if got := effectiveSigningKey(); got != "off" {
+		t.Fatalf("env off effective: got %q, want off", got)
+	}
+	// Config "~/..." expands too; config "none" disables.
+	t.Setenv("MGIT_SIGNING_KEY", "")
+	cfg = fileConfig{SigningKey: "~/from-config"}
+	if got, want := signingKeyPath(), filepath.Join(home, "from-config"); got != want {
+		t.Fatalf("config signing key: got %q, want %q", got, want)
+	}
+	cfg = fileConfig{SigningKey: "none"}
+	if got := effectiveSigningKey(); got != "off" {
+		t.Fatalf("config none effective: got %q, want off", got)
+	}
+	// No env/config: fall back to ~/.ssh/id_ed25519 when present.
+	cfg = fileConfig{}
+	if got := signingKeyPath(); got != "" {
+		t.Fatalf("no key anywhere: got %q, want empty", got)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".ssh", "id_ed25519"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := signingKeyPath(), filepath.Join(home, ".ssh", "id_ed25519"); got != want {
+		t.Fatalf("default signing key: got %q, want %q", got, want)
+	}
+	// Non-home paths pass through untouched.
+	if got := expandHome("/abs/key"); got != "/abs/key" {
+		t.Fatalf("expandHome abs: got %q", got)
+	}
+	if got := expandHome("~other/key"); got != "~other/key" {
+		t.Fatalf("expandHome ~user: got %q", got)
 	}
 }

@@ -24,25 +24,44 @@ import (
 //
 // Key lookup, first hit wins:
 //   - $MGIT_SIGNING_KEY (path; "off"/"none" disables signing)
-//   - config "signing_key"
+//   - config "signing_key" (same "off"/"none" opt-out)
 //   - ~/.ssh/miyune_signing_ed25519, then ~/.ssh/id_ed25519
 //
-// Only unencrypted ed25519 OpenSSH keys are supported; anything
-// else means no signature (push proceeds unsigned, as before).
-// Standard library only, like the rest of mgit.
+// A leading "~/" in an env/config path expands to the home
+// directory, matching config.example.json. Only unencrypted
+// ed25519 OpenSSH keys are supported; anything else means no
+// signature (push proceeds unsigned, as before). Standard
+// library only, like the rest of mgit.
+
+// expandHome expands a leading "~" or "~/" to the home directory;
+// other paths pass through unchanged.
+func expandHome(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") &&
+		!strings.HasPrefix(path, `~\`) {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	if path == "~" {
+		return home
+	}
+	return filepath.Join(home, path[2:])
+}
 
 func signingKeyPath() string {
 	if p := os.Getenv("MGIT_SIGNING_KEY"); p != "" {
 		if p == "off" || p == "none" {
 			return ""
 		}
-		return p
+		return expandHome(p)
 	}
 	if cfg.SigningKey != "" {
 		if cfg.SigningKey == "off" || cfg.SigningKey == "none" {
 			return ""
 		}
-		return cfg.SigningKey
+		return expandHome(cfg.SigningKey)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -55,6 +74,20 @@ func signingKeyPath() string {
 		}
 	}
 	return ""
+}
+
+// effectiveSigningKey is what `mgit config` reports: the resolved
+// key path, "off" when signing was explicitly disabled via env or
+// config, or "" when no key was found.
+func effectiveSigningKey() string {
+	if p := os.Getenv("MGIT_SIGNING_KEY"); p == "off" || p == "none" {
+		return "off"
+	}
+	if os.Getenv("MGIT_SIGNING_KEY") == "" &&
+		(cfg.SigningKey == "off" || cfg.SigningKey == "none") {
+		return "off"
+	}
+	return signingKeyPath()
 }
 
 // loadSigningKey reads an unencrypted ed25519 OpenSSH private key.

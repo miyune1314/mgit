@@ -1,1 +1,17 @@
-{"author_email": "you@example.com", "author_name": "Your Name", "default_branch": "main", "ignore_dirs": ["dist", "public"], "ignore_files": ["db.json"], "ignore_suffixes": [".log"], "json": false, "signing_key": "~/.ssh/id_ed25519"}
+{
+  "author_name": "Your Name",
+  "author_email": "you@example.com",
+  "default_branch": "main",
+  "json": false,
+  "ignore_dirs": [
+    "dist",
+    "public"
+  ],
+  "ignore_files": [
+    "db.json"
+  ],
+  "ignore_suffixes": [
+    ".log"
+  ],
+  "signing_key": "~/.ssh/id_ed25519"
+}

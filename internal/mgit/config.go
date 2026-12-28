@@ -18,12 +18,14 @@ import (
 //	  "json": false,
 //	  "ignore_dirs": ["dist", "public"],
 //	  "ignore_files": ["db.json"],
-//	  "ignore_suffixes": [".log"]
+//	  "ignore_suffixes": [".log"],
+//	  "signing_key": "~/.ssh/id_ed25519"
 //	}
 //
-// ignore_* entries extend the built-in ignore lists (handy for
-// generated output mgit would otherwise happily push, since it does
-// not read .gitignore).
+// ignore_* entries extend the built-in ignore lists, on top of the
+// repo's .gitignore files (see gitignore.go). signing_key picks the
+// SSH commit-signing key (see sign.go); "~/" expands to the home
+// directory and "off" disables signing.
 type fileConfig struct {
 	AuthorName     string   `json:"author_name"`
 	AuthorEmail    string   `json:"author_email"`
@@ -120,6 +122,7 @@ func cmdConfig() {
 		"ignore_dirs":     strs(cfg.IgnoreDirs),
 		"ignore_files":    strs(cfg.IgnoreFiles),
 		"ignore_suffixes": strs(cfg.IgnoreSuffixes),
+		"signing_key":     effectiveSigningKey(),
 	}) {
 		return
 	}
@@ -128,6 +131,11 @@ func cmdConfig() {
 	fmt.Fprintf(stdout, "author_email: %s\n", authorEmail)
 	fmt.Fprintf(stdout, "default_branch: %s\n", configDefaultBranch())
 	fmt.Fprintf(stdout, "json: %v\n", jsonOut)
+	if key := effectiveSigningKey(); key != "" {
+		fmt.Fprintf(stdout, "signing_key: %s\n", key)
+	} else {
+		fmt.Fprintf(stdout, "signing_key: (none)\n")
+	}
 	if len(cfg.IgnoreDirs) > 0 {
 		fmt.Fprintf(stdout, "ignore_dirs: %v\n", cfg.IgnoreDirs)
 	}

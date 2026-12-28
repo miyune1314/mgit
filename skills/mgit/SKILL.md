@@ -75,13 +75,22 @@ anything without a dedicated command instead of writing API scripts.
 `$MGIT_CONFIG` or `~/.config/mgit/config.json`; env vars and flags
 win over config. Fields: `author_name`, `author_email`,
 `default_branch` (init / pr base), `json` (default structured
-output; `--no-json` overrides), and `ignore_dirs` / `ignore_files` /
-`ignore_suffixes` extending the built-in ignores. See
-`config.example.json` in the repo. `mgit config` shows what is in
-effect.
+output; `--no-json` overrides), `ignore_dirs` / `ignore_files` /
+`ignore_suffixes` extending the built-in ignores, and
+`signing_key` (SSH commit-signing key path; `"off"` disables).
+See `config.example.json` in the repo. `mgit config` shows what
+is in effect, including the resolved `signing_key`.
 
 ## Gotchas
 
+- **Commits are SSH-signed when a key is available** (v0.14.0+):
+  `push` looks up `$MGIT_SIGNING_KEY`, then config `signing_key`,
+  then `~/.ssh/miyune_signing_ed25519` / `~/.ssh/id_ed25519`
+  (unencrypted ed25519 only; a leading `~/` expands). Signed
+  commits show as Verified on GitHub. `MGIT_SIGNING_KEY=off`
+  (or `"signing_key": "off"`) disables; no usable key means the
+  push proceeds unsigned. `mgit config` reports the effective
+  `signing_key`.
 - **mgit reads `.gitignore`** (v0.13.0+): per-directory files,
   directory rules, wildcards, `**`, negation, anchored patterns.
   Generated output (Hexo `public/`, build dirs) is excluded from
@@ -103,7 +112,9 @@ effect.
   unchanged files are skipped by SHA on push and pull. Pushes
   batch text files inline into tree creation (binary/large files
   upload as deduplicated blobs), mutative requests are serialized
-  and paced 1s apart, and rate-limit responses retry with
-  GitHub's documented backoff — a push may therefore pause and
+  and paced 1s apart (`MGIT_MUTATIVE_DELAY_MS` tunes), and
+  rate-limit responses retry up to 3 times
+  (`MGIT_RATE_LIMIT_RETRIES` tunes) with GitHub's documented
+  backoff — a push may therefore pause and
   print rate-limit progress on stderr; let it finish instead of
   retrying in parallel.
