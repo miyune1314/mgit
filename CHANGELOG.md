@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: `--json`/`--no-json` before the command now accept an
+  explicit value (`--json=true`) like they do after it, instead of
+  being treated as an unknown command; `--version` and `help` no
+  longer silently ignore trailing arguments (`mgit --version extra`
+  is an error, `mgit --version --json` prints JSON).
 - Fix: extra positional arguments are now an error
   (`unexpected argument: "..."`) instead of being silently
   ignored — `mgit push dir1 dir2 -m x` previously pushed `dir1`
