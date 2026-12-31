@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: giving both sources for one value is now an error instead
+  of silently discarding one — `pr comment` / `issue comment` with
+  both `--body` and `--body-file` previously posted the file and
+  ignored the inline text, and `push` with both `-m` and
+  `--message` always used `--message` regardless of order.
 - Fix: `--json`/`--no-json` before the command now accept an
   explicit value (`--json=true`) like they do after it, instead of
   being treated as an unknown command; `--version` and `help` no

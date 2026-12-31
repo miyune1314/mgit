@@ -164,6 +164,19 @@ func checkConflicts(a *args, pairs ...[2]string) error {
 	return nil
 }
 
+// pushMessage resolves push's -m / --message aliases. Giving both
+// is an error instead of silently letting --message win regardless
+// of the order they were typed in.
+func pushMessage(a *args) (string, error) {
+	if a.flags["m"] != "" && a.flags["message"] != "" {
+		return "", fmt.Errorf("-m and --message cannot be used together")
+	}
+	if a.flags["message"] != "" {
+		return a.flags["message"], nil
+	}
+	return a.flags["m"], nil
+}
+
 // checkMaxPos rejects positional arguments beyond the ones a
 // command takes, instead of silently ignoring them: a mistyped
 // second directory on push/status would otherwise act on the first
@@ -304,9 +317,9 @@ func Main() {
 		cmdBranch(a.posOr(0, ""))
 	case "push":
 		a := parseArgsMax(rest, []string{"m", "message", "branch"}, nil, 1)
-		msg := a.flags["message"]
-		if msg == "" {
-			msg = a.flags["m"]
+		msg, err := pushMessage(a)
+		if err != nil {
+			fatal("%v", err)
 		}
 		if msg == "" {
 			fatal("push needs -m \"message\"")
@@ -382,7 +395,7 @@ func Main() {
 			case "comment":
 				a := parseArgsMax(rest[1:], []string{"body", "body-file"}, nil, 1)
 				cmdComment("pr", a.requirePos(0, "OWNER/REPO#N"),
-					commentBody(a.flags["body"], a.flags["body-file"]))
+					mustCommentBody(a.flags["body"], a.flags["body-file"]))
 				return
 			case "close":
 				a := parseArgsMax(rest[1:], nil, nil, 1)
@@ -434,7 +447,7 @@ func Main() {
 			case "comment":
 				a := parseArgsMax(rest[1:], []string{"body", "body-file"}, nil, 1)
 				cmdComment("issue", a.requirePos(0, "OWNER/REPO#N"),
-					commentBody(a.flags["body"], a.flags["body-file"]))
+					mustCommentBody(a.flags["body"], a.flags["body-file"]))
 				return
 			case "close":
 				a := parseArgsMax(rest[1:], nil, nil, 1)

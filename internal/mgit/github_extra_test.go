@@ -1,6 +1,7 @@
 package mgit
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -38,7 +39,22 @@ func TestFormatRunLine(t *testing.T) {
 }
 
 func TestCommentBody(t *testing.T) {
-	if got := commentBody("hi", ""); got != "hi" {
-		t.Errorf("commentBody = %q", got)
+	if got, err := commentBody("hi", ""); err != nil || got != "hi" {
+		t.Errorf("commentBody = %q, %v", got, err)
+	}
+	if got, err := commentBody("", ""); err != nil || got != "" {
+		t.Errorf("commentBody empty = %q, %v", got, err)
+	}
+	file := t.TempDir() + "/body.txt"
+	if err := os.WriteFile(file, []byte("from file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := commentBody("", file); err != nil || got != "from file\n" {
+		t.Errorf("commentBody file = %q, %v", got, err)
+	}
+	// Both sources given: an error, not silently posting the file
+	// and discarding the inline text.
+	if _, err := commentBody("hi", file); err == nil {
+		t.Error("--body with --body-file: want conflict error")
 	}
 }
