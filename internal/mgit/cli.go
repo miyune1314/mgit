@@ -94,6 +94,10 @@ func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 	for _, f := range boolFlags {
 		isBool[f] = true
 	}
+	// --json/--no-json: the last one on the command line wins, so
+	// record each occurrence in order and apply it at the end (only
+	// on success, so a parse error leaves jsonOut untouched).
+	var jsonOverride *bool
 	for i := 0; i < len(argv); i++ {
 		tok := argv[i]
 		if tok == "--" {
@@ -120,6 +124,13 @@ func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 				} else {
 					a.bools[name] = true
 				}
+				if name == "json" || name == "no-json" {
+					v := a.bools[name]
+					if name == "no-json" {
+						v = !v
+					}
+					jsonOverride = &v
+				}
 			case isValue[name]:
 				if !hasValue {
 					i++
@@ -136,11 +147,8 @@ func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 		}
 		a.pos = append(a.pos, tok)
 	}
-	if v, ok := a.bools["json"]; ok {
-		jsonOut = v
-	}
-	if v, ok := a.bools["no-json"]; ok && v {
-		jsonOut = false
+	if jsonOverride != nil {
+		jsonOut = *jsonOverride
 	}
 	return a, nil
 }

@@ -206,6 +206,24 @@ func TestParseArgsBoolValues(t *testing.T) {
 	if !jsonOut {
 		t.Error("--json did not enable jsonOut")
 	}
+	// When both appear, the last one wins.
+	for _, tc := range []struct {
+		argv []string
+		want bool
+	}{
+		{[]string{"--no-json", "--json"}, true},
+		{[]string{"--json", "--no-json"}, false},
+		{[]string{"--no-json=false", "--json=false"}, false},
+		{[]string{"--json=false", "--no-json=false"}, true},
+	} {
+		jsonOut = !tc.want
+		if _, err := parseArgsE(tc.argv, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if jsonOut != tc.want {
+			t.Errorf("parseArgsE(%q): jsonOut = %v, want %v", tc.argv, jsonOut, tc.want)
+		}
+	}
 	jsonOut = false
 }
 
