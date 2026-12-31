@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: `log --branch` now URL-escapes the branch name — branches
+  containing `#`, `&` or `+` (all legal, e.g. `fix#123`,
+  `release+hotfix`) previously truncated the `sha` query
+  parameter, injected extra parameters, or decoded as a space,
+  silently showing another branch's history or failing.
 - Fix: giving both sources for one value is now an error instead
   of silently discarding one — `pr comment` / `issue comment` with
   both `--body` and `--body-file` previously posted the file and
