@@ -6,16 +6,21 @@ import (
 	"strings"
 )
 
+// parsePositiveInt validates a count flag value (e.g. --limit, -n).
+func parsePositiveInt(v, flag string) (int, error) {
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("invalid %s %q (want a positive number)", flag, v)
+	}
+	return n, nil
+}
+
 // parseLimit validates a repo list --limit value; "" means 30.
 func parseLimit(v string) (int, error) {
 	if v == "" {
 		return 30, nil
 	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n <= 0 {
-		return 0, fmt.Errorf("invalid --limit %q (want a positive number)", v)
-	}
-	return n, nil
+	return parsePositiveInt(v, "--limit")
 }
 
 // repoListEndpoint picks the list-repos endpoint for owner. Orgs go

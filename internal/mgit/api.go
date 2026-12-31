@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const version = "0.14.0"
+const version = "0.14.1"
 
 const metaName = ".mgit.json"
 

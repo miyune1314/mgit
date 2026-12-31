@@ -7,7 +7,8 @@ description: Use mgit (tiny git-like CLI over the GitHub Git Data API) to clone,
 
 One static binary, one API token (`MGIT_TOKEN` or `GITHUB_TOKEN`;
 inside Muse a stored PAT is injected via credential surrogate
-and never read or printed). Working copies carry a `.mgit.json`
+and never read or printed). `MGIT_API_BASE` overrides the API root
+(GitHub Enterprise / tests). Working copies carry a `.mgit.json`
 (base commit + blob SHA per file) instead of `.git`.
 
 ## Commands
