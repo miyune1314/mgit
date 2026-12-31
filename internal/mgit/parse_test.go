@@ -179,3 +179,70 @@ func TestIsPullRequest(t *testing.T) {
 		t.Error("PR entry not detected")
 	}
 }
+
+func TestParseArgsBoolValues(t *testing.T) {
+	a, err := parseArgsE([]string{"--force=false", "--draft=true", "dir"},
+		nil, []string{"force", "draft"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.bools["force"] || !a.bools["draft"] {
+		t.Errorf("bools = %v, want force=false draft=true", a.bools)
+	}
+	if _, err := parseArgsE([]string{"--force=maybe"}, nil, []string{"force"}); err == nil {
+		t.Error("--force=maybe: want error")
+	}
+	// --json=false must not enable JSON output.
+	jsonOut = false
+	if _, err := parseArgsE([]string{"--json=false"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if jsonOut {
+		t.Error("--json=false enabled jsonOut")
+	}
+	if _, err := parseArgsE([]string{"--json"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !jsonOut {
+		t.Error("--json did not enable jsonOut")
+	}
+	jsonOut = false
+}
+
+func TestCheckConflicts(t *testing.T) {
+	a, err := parseArgsE([]string{"--private", "--public"}, nil,
+		[]string{"private", "public"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkConflicts(a, [2]string{"private", "public"}); err == nil {
+		t.Error("--private --public: want conflict error")
+	}
+	a, err = parseArgsE([]string{"--private"}, nil, []string{"private", "public"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkConflicts(a, [2]string{"private", "public"}); err != nil {
+		t.Errorf("single flag: unexpected error %v", err)
+	}
+	// An explicitly disabled flag does not conflict.
+	a, err = parseArgsE([]string{"--squash", "--rebase=false"}, nil,
+		[]string{"squash", "rebase"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkConflicts(a, [2]string{"squash", "rebase"}); err != nil {
+		t.Errorf("--rebase=false: unexpected error %v", err)
+	}
+}
+
+func TestParsePositiveInt(t *testing.T) {
+	if n, err := parsePositiveInt("5", "-n"); err != nil || n != 5 {
+		t.Errorf("got %d,%v want 5,nil", n, err)
+	}
+	for _, in := range []string{"0", "-1", "x", ""} {
+		if _, err := parsePositiveInt(in, "-n"); err == nil {
+			t.Errorf("parsePositiveInt(%q): want error", in)
+		}
+	}
+}

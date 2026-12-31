@@ -1,7 +1,17 @@
 # Changelog
 
-## Unreleased
+## v0.14.1 — 2027-01-01
 
+- Fix: boolean flags now honor an explicit value — `--force=false`,
+  `--json=false` and friends previously parsed as true. Invalid
+  values (`--force=maybe`) are an error.
+- Fix: `log -n` rejects zero/negative counts, like `--limit`
+  already did; `create --private --public` and
+  `pr merge --squash --rebase` are now errors instead of silently
+  letting one flag win.
+- Docs: `MGIT_API_BASE` (API root override) documented in the
+  README and agent skill; `--help` lists both default signing-key
+  paths.
 - Fix: a leading `~/` in `$MGIT_SIGNING_KEY` / config
   `"signing_key"` now expands to the home directory, as
   `config.example.json` always implied — previously such a path

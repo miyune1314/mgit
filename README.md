@@ -95,6 +95,9 @@ export MGIT_AUTHOR_NAME="Your Name"
 export MGIT_AUTHOR_EMAIL="you@example.com"
 ```
 
+`MGIT_API_BASE` overrides the API root
+(default `https://api.github.com`) for GitHub Enterprise or tests.
+
 ## Usage
 
 ```bash

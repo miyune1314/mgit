@@ -62,7 +62,8 @@ stdout (errors as {"error": ...} on stderr); --no-json overrides a
 ~/.config/mgit/config.json (author_name, author_email,
 default_branch, json, ignore_dirs/files/suffixes, signing_key).
 push SSH-signs its commit when a signing key is available
-($MGIT_SIGNING_KEY, config signing_key, ~/.ssh/id_ed25519);
+($MGIT_SIGNING_KEY, config signing_key,
+~/.ssh/miyune_signing_ed25519, ~/.ssh/id_ed25519);
 MGIT_SIGNING_KEY=off disables. "mgit config" shows the effective
 signing_key.
 `
@@ -110,7 +111,15 @@ func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 			}
 			switch {
 			case isBool[name]:
-				a.bools[name] = true
+				if hasValue {
+					v, err := strconv.ParseBool(value)
+					if err != nil {
+						return nil, fmt.Errorf("flag --%s: invalid boolean %q", name, value)
+					}
+					a.bools[name] = v
+				} else {
+					a.bools[name] = true
+				}
 			case isValue[name]:
 				if !hasValue {
 					i++
@@ -127,13 +136,24 @@ func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 		}
 		a.pos = append(a.pos, tok)
 	}
-	if a.bools["json"] {
-		jsonOut = true
+	if v, ok := a.bools["json"]; ok {
+		jsonOut = v
 	}
-	if a.bools["no-json"] {
+	if v, ok := a.bools["no-json"]; ok && v {
 		jsonOut = false
 	}
 	return a, nil
+}
+
+// checkConflicts rejects mutually exclusive boolean flags that are
+// both set, instead of silently letting one win.
+func checkConflicts(a *args, pairs ...[2]string) error {
+	for _, pair := range pairs {
+		if a.bools[pair[0]] && a.bools[pair[1]] {
+			return fmt.Errorf("--%s and --%s cannot be used together", pair[0], pair[1])
+		}
+	}
+	return nil
 }
 
 // extractReviewers pulls repeatable --reviewer USER flags (comma-
@@ -232,15 +252,18 @@ func Main() {
 		a := parseArgs(rest, []string{"branch", "n"}, nil)
 		n := 10
 		if v := a.flags["n"]; v != "" {
-			parsed, err := strconv.Atoi(v)
+			parsed, err := parsePositiveInt(v, "-n")
 			if err != nil {
-				fatal("invalid -n value: %s", v)
+				fatal("%v", err)
 			}
 			n = parsed
 		}
 		cmdLog(a.requirePos(0, "OWNER/REPO"), a.flags["branch"], n)
 	case "create":
 		a := parseArgs(rest, []string{"description"}, []string{"private", "public"})
+		if err := checkConflicts(a, [2]string{"private", "public"}); err != nil {
+			fatal("%v", err)
+		}
 		cmdCreate(a.requirePos(0, "OWNER/REPO"), a.bools["public"], a.flags["description"])
 	case "whoami":
 		parseArgs(rest, nil, nil)
@@ -305,6 +328,9 @@ func Main() {
 				return
 			case "merge":
 				a := parseArgs(rest[1:], nil, []string{"squash", "rebase"})
+				if err := checkConflicts(a, [2]string{"squash", "rebase"}); err != nil {
+					fatal("%v", err)
+				}
 				method := "merge"
 				if a.bools["squash"] {
 					method = "squash"
