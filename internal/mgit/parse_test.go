@@ -254,6 +254,38 @@ func TestCheckConflicts(t *testing.T) {
 	}
 }
 
+func TestCheckMaxPos(t *testing.T) {
+	a, err := parseArgsE([]string{"dir", "--force"}, nil, []string{"force"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkMaxPos(a, 1); err != nil {
+		t.Errorf("at limit: unexpected error %v", err)
+	}
+	if err := checkMaxPos(a, 0); err == nil {
+		t.Error("over limit: want error")
+	}
+	// The first extra argument is named, so a mistyped second
+	// directory is visible instead of silently ignored.
+	a, err = parseArgsE([]string{"dir1", "dir2", "dir3"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = checkMaxPos(a, 1)
+	if err == nil || err.Error() != `unexpected argument: "dir2"` {
+		t.Errorf("got %v, want unexpected argument dir2", err)
+	}
+	// Flags after the extra positional do not hide it.
+	a, err = parseArgsE([]string{"owner/repo", "extra", "--branch", "feat"},
+		[]string{"branch"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkMaxPos(a, 1); err == nil {
+		t.Error("extra before flags: want error")
+	}
+}
+
 func TestParsePositiveInt(t *testing.T) {
 	if n, err := parsePositiveInt("5", "-n"); err != nil || n != 5 {
 		t.Errorf("got %d,%v want 5,nil", n, err)

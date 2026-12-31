@@ -164,6 +164,26 @@ func checkConflicts(a *args, pairs ...[2]string) error {
 	return nil
 }
 
+// checkMaxPos rejects positional arguments beyond the ones a
+// command takes, instead of silently ignoring them: a mistyped
+// second directory on push/status would otherwise act on the first
+// and report success.
+func checkMaxPos(a *args, max int) error {
+	if len(a.pos) > max {
+		return fmt.Errorf("unexpected argument: %q", a.pos[max])
+	}
+	return nil
+}
+
+// parseArgsMax is parseArgs plus a positional-argument limit.
+func parseArgsMax(argv []string, valueFlags, boolFlags []string, maxPos int) *args {
+	a := parseArgs(argv, valueFlags, boolFlags)
+	if err := checkMaxPos(a, maxPos); err != nil {
+		fatal("%v", err)
+	}
+	return a
+}
+
 // extractReviewers pulls repeatable --reviewer USER flags (comma-
 // separated ok) out of argv, returning them and the remaining args.
 func extractReviewers(argv []string) (reviewers, kept []string) {
@@ -229,22 +249,22 @@ func Main() {
 	cmd, rest := argv[0], argv[1:]
 	switch cmd {
 	case "clone":
-		a := parseArgs(rest, []string{"branch"}, nil)
+		a := parseArgsMax(rest, []string{"branch"}, nil, 2)
 		cmdClone(a.requirePos(0, "OWNER/REPO"), a.posOr(1, ""), a.flags["branch"])
 	case "init":
-		a := parseArgs(rest, []string{"branch"}, nil)
+		a := parseArgsMax(rest, []string{"branch"}, nil, 2)
 		cmdInit(a.requirePos(0, "OWNER/REPO"), a.posOr(1, ""), a.flags["branch"])
 	case "status":
-		a := parseArgs(rest, nil, nil)
+		a := parseArgsMax(rest, nil, nil, 1)
 		cmdStatus(a.posOr(0, ""))
 	case "diff":
-		a := parseArgs(rest, nil, nil)
+		a := parseArgsMax(rest, nil, nil, 1)
 		cmdDiff(a.posOr(0, ""))
 	case "branch":
-		a := parseArgs(rest, nil, nil)
+		a := parseArgsMax(rest, nil, nil, 1)
 		cmdBranch(a.posOr(0, ""))
 	case "push":
-		a := parseArgs(rest, []string{"m", "message", "branch"}, nil)
+		a := parseArgsMax(rest, []string{"m", "message", "branch"}, nil, 1)
 		msg := a.flags["message"]
 		if msg == "" {
 			msg = a.flags["m"]
@@ -254,10 +274,10 @@ func Main() {
 		}
 		cmdPush(a.posOr(0, ""), msg, a.flags["branch"])
 	case "pull":
-		a := parseArgs(rest, nil, []string{"force"})
+		a := parseArgsMax(rest, nil, []string{"force"}, 1)
 		cmdPull(a.posOr(0, ""), a.bools["force"])
 	case "log":
-		a := parseArgs(rest, []string{"branch", "n"}, nil)
+		a := parseArgsMax(rest, []string{"branch", "n"}, nil, 1)
 		n := 10
 		if v := a.flags["n"]; v != "" {
 			parsed, err := parsePositiveInt(v, "-n")
@@ -268,23 +288,23 @@ func Main() {
 		}
 		cmdLog(a.requirePos(0, "OWNER/REPO"), a.flags["branch"], n)
 	case "create":
-		a := parseArgs(rest, []string{"description"}, []string{"private", "public"})
+		a := parseArgsMax(rest, []string{"description"}, []string{"private", "public"}, 1)
 		if err := checkConflicts(a, [2]string{"private", "public"}); err != nil {
 			fatal("%v", err)
 		}
 		cmdCreate(a.requirePos(0, "OWNER/REPO"), a.bools["public"], a.flags["description"])
 	case "whoami":
-		parseArgs(rest, nil, nil)
+		parseArgsMax(rest, nil, nil, 0)
 		cmdWhoami()
 	case "completion":
-		a := parseArgs(rest, nil, nil)
+		a := parseArgsMax(rest, nil, nil, 1)
 		cmdCompletion(a.posOr(0, ""))
 	case "plugin":
 		if len(rest) == 0 || rest[0] == "list" {
 			if len(rest) > 0 {
 				rest = rest[1:]
 			}
-			parseArgs(rest, nil, nil)
+			parseArgsMax(rest, nil, nil, 0)
 			cmdPluginList()
 			return
 		}
@@ -293,7 +313,7 @@ func Main() {
 		if len(rest) > 0 && rest[0] == "list" {
 			rest = rest[1:]
 		}
-		a := parseArgs(rest, []string{"limit", "branch", "status"}, nil)
+		a := parseArgsMax(rest, []string{"limit", "branch", "status"}, nil, 1)
 		limit, err := parseLimit(a.flags["limit"])
 		if err != nil {
 			fatal("%v", err)
@@ -303,7 +323,7 @@ func Main() {
 		if len(rest) > 0 && rest[0] == "list" {
 			rest = rest[1:]
 		}
-		a := parseArgs(rest, []string{"limit"}, nil)
+		a := parseArgsMax(rest, []string{"limit"}, nil, 1)
 		limit, err := parseLimit(a.flags["limit"])
 		if err != nil {
 			fatal("%v", err)
@@ -313,29 +333,29 @@ func Main() {
 		if len(rest) > 0 {
 			switch rest[0] {
 			case "list":
-				a := parseArgs(rest[1:], []string{"state"}, nil)
+				a := parseArgsMax(rest[1:], []string{"state"}, nil, 1)
 				cmdPRList(a.requirePos(0, "OWNER/REPO"), a.flags["state"])
 				return
 			case "view":
-				a := parseArgs(rest[1:], nil, nil)
+				a := parseArgsMax(rest[1:], nil, nil, 1)
 				cmdPRView(a.requirePos(0, "OWNER/REPO#N"))
 				return
 			case "comment":
-				a := parseArgs(rest[1:], []string{"body", "body-file"}, nil)
+				a := parseArgsMax(rest[1:], []string{"body", "body-file"}, nil, 1)
 				cmdComment("pr", a.requirePos(0, "OWNER/REPO#N"),
 					commentBody(a.flags["body"], a.flags["body-file"]))
 				return
 			case "close":
-				a := parseArgs(rest[1:], nil, nil)
+				a := parseArgsMax(rest[1:], nil, nil, 1)
 				cmdPRClose(a.requirePos(0, "OWNER/REPO#N"))
 				return
 			case "review":
 				reviewers, kept := extractReviewers(rest[1:])
-				a := parseArgs(kept, nil, nil)
+				a := parseArgsMax(kept, nil, nil, 1)
 				cmdPRReview(a.requirePos(0, "OWNER/REPO#N"), reviewers)
 				return
 			case "merge":
-				a := parseArgs(rest[1:], nil, []string{"squash", "rebase"})
+				a := parseArgsMax(rest[1:], nil, []string{"squash", "rebase"}, 1)
 				if err := checkConflicts(a, [2]string{"squash", "rebase"}); err != nil {
 					fatal("%v", err)
 				}
@@ -352,7 +372,7 @@ func Main() {
 			}
 		}
 		reviewers, kept := extractReviewers(rest)
-		a := parseArgs(kept, []string{"title", "head", "base", "body-file"}, nil)
+		a := parseArgsMax(kept, []string{"title", "head", "base", "body-file"}, nil, 1)
 		if a.flags["title"] == "" || a.flags["head"] == "" {
 			fatal("pr create needs --title T --head B")
 		}
@@ -365,38 +385,38 @@ func Main() {
 		if len(rest) > 0 {
 			switch rest[0] {
 			case "list":
-				a := parseArgs(rest[1:], []string{"state"}, nil)
+				a := parseArgsMax(rest[1:], []string{"state"}, nil, 1)
 				cmdIssueList(a.requirePos(0, "OWNER/REPO"), a.flags["state"])
 				return
 			case "view":
-				a := parseArgs(rest[1:], nil, nil)
+				a := parseArgsMax(rest[1:], nil, nil, 1)
 				cmdIssueView(a.requirePos(0, "OWNER/REPO#N"))
 				return
 			case "comment":
-				a := parseArgs(rest[1:], []string{"body", "body-file"}, nil)
+				a := parseArgsMax(rest[1:], []string{"body", "body-file"}, nil, 1)
 				cmdComment("issue", a.requirePos(0, "OWNER/REPO#N"),
 					commentBody(a.flags["body"], a.flags["body-file"]))
 				return
 			case "close":
-				a := parseArgs(rest[1:], nil, nil)
+				a := parseArgsMax(rest[1:], nil, nil, 1)
 				cmdIssueSetState(a.requirePos(0, "OWNER/REPO#N"), "closed")
 				return
 			case "reopen":
-				a := parseArgs(rest[1:], nil, nil)
+				a := parseArgsMax(rest[1:], nil, nil, 1)
 				cmdIssueSetState(a.requirePos(0, "OWNER/REPO#N"), "open")
 				return
 			case "create":
 				rest = rest[1:]
 			}
 		}
-		a := parseArgs(rest, []string{"title", "body-file"}, nil)
+		a := parseArgsMax(rest, []string{"title", "body-file"}, nil, 1)
 		if a.flags["title"] == "" {
 			fatal("issue create needs --title T")
 		}
 		cmdIssue(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["body-file"])
 	case "release":
 		if len(rest) > 0 && rest[0] == "list" {
-			a := parseArgs(rest[1:], []string{"limit"}, nil)
+			a := parseArgsMax(rest[1:], []string{"limit"}, nil, 1)
 			limit, err := parseLimit(a.flags["limit"])
 			if err != nil {
 				fatal("%v", err)
@@ -407,29 +427,29 @@ func Main() {
 		if len(rest) > 0 && rest[0] == "create" {
 			rest = rest[1:]
 		}
-		a := parseArgs(rest, []string{"name", "notes-file"}, []string{"prerelease", "draft"})
+		a := parseArgsMax(rest, []string{"name", "notes-file"}, []string{"prerelease", "draft"}, 2)
 		cmdReleaseCreate(a.requirePos(0, "OWNER/REPO"), a.requirePos(1, "TAG"),
 			a.flags["name"], a.flags["notes-file"], a.bools["prerelease"], a.bools["draft"])
 	case "repo":
 		if len(rest) > 0 && rest[0] == "view" {
-			a := parseArgs(rest[1:], nil, nil)
+			a := parseArgsMax(rest[1:], nil, nil, 1)
 			cmdRepoView(a.requirePos(0, "OWNER/REPO"))
 			return
 		}
 		if len(rest) > 0 && rest[0] == "list" {
 			rest = rest[1:]
 		}
-		a := parseArgs(rest, []string{"limit"}, nil)
+		a := parseArgsMax(rest, []string{"limit"}, nil, 1)
 		limit, err := parseLimit(a.flags["limit"])
 		if err != nil {
 			fatal("%v", err)
 		}
 		cmdRepoList(a.requirePos(0, "OWNER"), limit)
 	case "config":
-		parseArgs(rest, nil, nil)
+		parseArgsMax(rest, nil, nil, 0)
 		cmdConfig()
 	case "api":
-		a := parseArgs(rest, nil, nil)
+		a := parseArgsMax(rest, nil, nil, 3)
 		cmdAPI(a.requirePos(0, "METHOD"), a.requirePos(1, "PATH"), a.posOr(2, ""))
 	default:
 		// Git-style external subcommand: mgit-<cmd> plugin.
