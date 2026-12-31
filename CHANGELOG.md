@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.15.0 — 2027-01-01
+
+- Push stability: safe Git Data requests retry transient network and
+  server failures, and large pushes checkpoint uploaded blobs and
+  completed tree chunks so a failed push can be rerun to resume.
+- Pushes pre-check the 100 MB blob limit before writing remotely and
+  report progress on stderr for large pushes. `MGIT_TRANSIENT_RETRIES`
+  controls transient retries (default 3; 0 disables them).
+
 ## v0.14.1 — 2027-01-01
 
 - Fix: boolean flags now honor an explicit value — `--force=false`,

@@ -207,7 +207,16 @@ drive mgit without rediscovering the CLI.
   pushing hundreds of files no longer trips secondary rate
   limits. `MGIT_MUTATIVE_DELAY_MS` (default 1000; 0 disables
   pacing) and `MGIT_RATE_LIMIT_RETRIES` (default 3; 0 disables
-  retries) tune this.
+  retries) tune this. Safe Git Data requests also retry network
+  failures and HTTP 500/502/503/504 with exponential backoff;
+  `MGIT_TRANSIENT_RETRIES` defaults to 3 (0 disables those retries).
+  Large pushes save uploaded blobs and completed tree chunks in
+  `.mgit-push.json`, so rerunning a failed push with the same changes
+  resumes it. The file is mgit state: deleting it is safe but loses
+  resume progress. Push checks for files over GitHub's 100 MB blob
+  limit before making mutative requests. Large pushes print progress
+  on stderr; this starts above 50 changed/added/deleted paths, above
+  one tree request, or above 10 blob files. Small pushes stay quiet.
 - Pushing to an empty repo bootstraps via a placeholder file
   (the Git Data API returns 409 on empty repos), deleted again in
   the same commit.

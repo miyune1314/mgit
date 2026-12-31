@@ -16,11 +16,12 @@ import (
 func withTestAPI(t *testing.T, handler http.HandlerFunc) (sleeps *[]time.Duration) {
 	t.Helper()
 	srv := httptest.NewServer(handler)
-	oldBase, oldDelay, oldRetries := apiBase, mutativeDelay, rateLimitRetries
+	oldBase, oldDelay, oldRetries, oldTransientRetries := apiBase, mutativeDelay, rateLimitRetries, transientRetries
 	oldSleep, oldLast := sleepFn, lastMutativeEnd
 	apiBase = srv.URL
 	mutativeDelay = 0
 	rateLimitRetries = 3
+	transientRetries = 3
 	lastMutativeEnd = time.Time{}
 	var mu sync.Mutex
 	recorded := []time.Duration{}
@@ -32,7 +33,7 @@ func withTestAPI(t *testing.T, handler http.HandlerFunc) (sleeps *[]time.Duratio
 	t.Setenv("MGIT_TOKEN", "test-token")
 	t.Cleanup(func() {
 		srv.Close()
-		apiBase, mutativeDelay, rateLimitRetries = oldBase, oldDelay, oldRetries
+		apiBase, mutativeDelay, rateLimitRetries, transientRetries = oldBase, oldDelay, oldRetries, oldTransientRetries
 		sleepFn, lastMutativeEnd = oldSleep, oldLast
 	})
 	return &recorded

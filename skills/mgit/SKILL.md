@@ -118,4 +118,13 @@ is in effect, including the resolved `signing_key`.
   (`MGIT_RATE_LIMIT_RETRIES` tunes) with GitHub's documented
   backoff — a push may therefore pause and
   print rate-limit progress on stderr; let it finish instead of
-  retrying in parallel.
+  retrying in parallel. Safe Git Data requests also retry transient
+  network failures and HTTP 500/502/503/504 responses; tune this with
+  `MGIT_TRANSIENT_RETRIES` (default 3; 0 disables retries). Large
+  pushes checkpoint uploaded blobs and completed tree chunks in
+  `.mgit-push.json`, and a failed push can be rerun with the same
+  changes to resume. This is mgit state: do not commit or delete it
+  during a push; deleting it is safe but loses resume progress.
+  Oversized files are rejected before mutative requests when they
+  exceed GitHub's 100 MB blob limit. Large pushes show file, blob,
+  and tree-chunk progress on stderr; small pushes stay quiet.
