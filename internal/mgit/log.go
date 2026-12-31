@@ -3,17 +3,28 @@ package mgit
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 )
 
+// commitsPath builds the list-commits path. The branch goes through
+// url.Values: branch names may legally contain '#', '&' or '+'
+// (e.g. fix#123, release+hotfix), which unescaped would truncate
+// the sha parameter, inject extra query parameters, or decode as
+// a space on the server.
+func commitsPath(owner, repo, branch string, n int) string {
+	q := url.Values{}
+	q.Set("per_page", fmt.Sprint(n))
+	if branch != "" {
+		q.Set("sha", branch)
+	}
+	return fmt.Sprintf("/repos/%s/%s/commits?%s", owner, repo, q.Encode())
+}
+
 func cmdLog(repoSpec, branch string, n int) {
 	owner, repo := splitRepo(repoSpec)
-	path := fmt.Sprintf("/repos/%s/%s/commits?per_page=%d", owner, repo, n)
-	if branch != "" {
-		path += "&sha=" + branch
-	}
-	_, body, err := call("GET", path, nil, "", false)
+	_, body, err := call("GET", commitsPath(owner, repo, branch, n), nil, "", false)
 	if err != nil {
 		fatal("%v", err)
 	}
