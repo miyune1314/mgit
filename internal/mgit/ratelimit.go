@@ -41,6 +41,10 @@ var (
 	// rate-limit response. MGIT_RATE_LIMIT_RETRIES overrides.
 	rateLimitRetries = envInt("MGIT_RATE_LIMIT_RETRIES", 3)
 
+	// transientRetries bounds retries for safe requests that fail
+	// transiently. MGIT_TRANSIENT_RETRIES overrides.
+	transientRetries = envInt("MGIT_TRANSIENT_RETRIES", 3)
+
 	// Indirected for tests.
 	sleepFn = time.Sleep
 	nowFn   = time.Now
@@ -70,6 +74,82 @@ func isMutative(method string) bool {
 		return true
 	}
 	return false
+}
+
+// allowTransientRetry restricts automatic transient retries to
+// reads and Git Data writes. Blob/tree/commit creation is
+// content-addressed, and updating a ref to the same commit SHA is
+// idempotent; issue, PR, and release creation can duplicate records.
+func allowTransientRetry(method, path string) bool {
+	method = strings.ToUpper(method)
+	if method == http.MethodGet {
+		return true
+	}
+	if !isMutative(method) {
+		return false
+	}
+	// Creating a branch ref can succeed even if its response is lost;
+	// repeating the POST then returns 422. The contents bootstrap PUT
+	// has the same ambiguous-success problem, so neither is retried.
+	if method == http.MethodPost && strings.HasSuffix(path, "/git/refs") {
+		return false
+	}
+	if method == http.MethodDelete {
+		// Deleting a ref that is already gone errors, so a lost
+		// success response must not be retried either.
+		return false
+	}
+	if strings.Contains(path, "/git/") {
+		return true
+	}
+	return false
+}
+
+func retryableTransientStatus(status int) bool {
+	return status == http.StatusInternalServerError ||
+		status == http.StatusBadGateway ||
+		status == http.StatusServiceUnavailable ||
+		status == http.StatusGatewayTimeout
+}
+
+func transientBackoff(attempt int) time.Duration {
+	if attempt >= 5 {
+		return 30 * time.Second
+	}
+	return time.Second << attempt
+}
+
+func transientWait(status int, header http.Header, attempt int) time.Duration {
+	if status == http.StatusServiceUnavailable {
+		if v := strings.TrimSpace(header.Get("Retry-After")); v != "" {
+			if secs, err := strconv.Atoi(v); err == nil && secs >= 0 {
+				return time.Duration(secs) * time.Second
+			}
+			if when, err := http.ParseTime(v); err == nil {
+				if wait := when.Sub(nowFn()); wait > 0 {
+					return wait
+				}
+				return 0
+			}
+		}
+	}
+	return transientBackoff(attempt)
+}
+
+func noteTransientRetry(status int, err error, wait time.Duration, attempt int) {
+	detail := ""
+	if status != 0 {
+		detail = fmt.Sprintf("HTTP %d", status)
+	}
+	if err != nil {
+		if detail != "" {
+			detail += ": "
+		}
+		detail += err.Error()
+	}
+	fmt.Fprintf(stderr,
+		"mgit: transient API failure (%s), waiting %s before retry %d/%d\n",
+		detail, wait.Round(time.Second), attempt+1, transientRetries)
 }
 
 // paceMutative waits until mutativeDelay has elapsed since the

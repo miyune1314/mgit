@@ -10,6 +10,7 @@ import (
 type localFile struct {
 	sha  string
 	mode string
+	size int64
 }
 
 // scanLocal returns {relpath: {sha, mode}} for local files that
@@ -93,10 +94,14 @@ func scanLocal(dir string, tracked map[string]string) map[string]localFile {
 				return err
 			}
 			mode := "100644"
-			if info, err := e.Info(); err == nil && info.Mode()&0o111 != 0 {
-				mode = "100755"
+			size := int64(len(content))
+			if info, err := e.Info(); err == nil {
+				if info.Mode()&0o111 != 0 {
+					mode = "100755"
+				}
+				size = info.Size()
 			}
-			out[rel] = localFile{sha: blobSHA(content), mode: mode}
+			out[rel] = localFile{sha: blobSHA(content), mode: mode, size: size}
 		}
 		return nil
 	}

@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,7 +14,7 @@ import (
 	"time"
 )
 
-const version = "0.14.1"
+const version = "0.15.0"
 
 const metaName = ".mgit.json"
 
@@ -24,7 +25,7 @@ var (
 
 var (
 	ignoreDirs     = map[string]bool{".git": true, "node_modules": true, "__pycache__": true, ".wrangler": true}
-	ignoreFiles    = map[string]bool{metaName: true, ".DS_Store": true}
+	ignoreFiles    = map[string]bool{metaName: true, ".mgit-push.json": true, ".DS_Store": true}
 	ignoreSuffixes = []string{".pyc"}
 )
 
@@ -61,9 +62,11 @@ func (e *apiError) Error() string {
 var httpClient = &http.Client{
 	Timeout: 60 * time.Second,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		return fmt.Errorf("redirect refused, verify the endpoint")
+		return errRedirectRefused
 	},
 }
+
+var errRedirectRefused = errors.New("redirect refused, verify the endpoint")
 
 // apiBase is the GitHub API root; MGIT_API_BASE overrides it
 // (GitHub Enterprise, or a test server).
@@ -108,7 +111,9 @@ func call(method, path string, payload any, accept string, raw bool) (int, any, 
 		mutativeMu.Lock()
 		defer mutativeMu.Unlock()
 	}
-	for attempt := 0; ; attempt++ {
+	rateAttempt, transientAttempt := 0, 0
+	transientAllowed := allowTransientRetry(method, path)
+	for {
 		if mutative {
 			paceMutative()
 		}
@@ -131,11 +136,25 @@ func call(method, path string, payload any, accept string, raw bool) (int, any, 
 			lastMutativeEnd = nowFn()
 		}
 		if err != nil {
+			if transientAllowed && !errors.Is(err, errRedirectRefused) && transientAttempt < transientRetries {
+				wait := transientBackoff(transientAttempt)
+				noteTransientRetry(0, err, wait, transientAttempt)
+				sleepFn(wait)
+				transientAttempt++
+				continue
+			}
 			return 0, nil, err
 		}
 		data, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if err != nil {
+			if transientAllowed && transientAttempt < transientRetries {
+				wait := transientBackoff(transientAttempt)
+				noteTransientRetry(resp.StatusCode, err, wait, transientAttempt)
+				sleepFn(wait)
+				transientAttempt++
+				continue
+			}
 			return resp.StatusCode, nil, err
 		}
 		if resp.StatusCode >= 400 {
@@ -145,9 +164,17 @@ func call(method, path string, payload any, accept string, raw bool) (int, any, 
 			if msg == "" {
 				msg = resp.Status
 			}
-			if wait, ok := rateLimitWait(resp.StatusCode, resp.Header, msg, attempt); ok && attempt < rateLimitRetries {
-				noteRateLimitRetry(resp.StatusCode, wait, attempt)
+			if wait, ok := rateLimitWait(resp.StatusCode, resp.Header, msg, rateAttempt); ok && rateAttempt < rateLimitRetries {
+				noteRateLimitRetry(resp.StatusCode, wait, rateAttempt)
 				sleepFn(wait)
+				rateAttempt++
+				continue
+			}
+			if transientAllowed && retryableTransientStatus(resp.StatusCode) && transientAttempt < transientRetries {
+				wait := transientWait(resp.StatusCode, resp.Header, transientAttempt)
+				noteTransientRetry(resp.StatusCode, nil, wait, transientAttempt)
+				sleepFn(wait)
+				transientAttempt++
 				continue
 			}
 			return resp.StatusCode, nil, &apiError{Status: resp.StatusCode, Message: msg, Body: parsed}
