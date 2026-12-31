@@ -336,3 +336,37 @@ func TestStripLeadingJSONFlags(t *testing.T) {
 	}
 	jsonOut = false
 }
+
+func TestPushMessage(t *testing.T) {
+	for _, tc := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"-m", "short"}, "short"},
+		{[]string{"--message", "long"}, "long"},
+		{[]string{"--message=long"}, "long"},
+		{[]string{}, ""},
+	} {
+		a, err := parseArgsE(tc.argv, []string{"m", "message"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := pushMessage(a); err != nil || got != tc.want {
+			t.Errorf("pushMessage(%q) = %q, %v; want %q", tc.argv, got, err, tc.want)
+		}
+	}
+	// Both aliases given, in either order: an error, not silently
+	// letting --message win.
+	for _, argv := range [][]string{
+		{"-m", "short", "--message", "long"},
+		{"--message", "long", "-m", "short"},
+	} {
+		a, err := parseArgsE(argv, []string{"m", "message"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pushMessage(a); err == nil {
+			t.Errorf("pushMessage(%q): want conflict error", argv)
+		}
+	}
+}

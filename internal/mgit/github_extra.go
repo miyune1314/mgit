@@ -56,11 +56,24 @@ func cmdRepoView(repoSpec string) {
 }
 
 // commentBody resolves --body / --body-file for comment commands.
-func commentBody(body, bodyFile string) string {
-	if bodyFile != "" {
-		return readBodyFile(bodyFile)
+// Giving both is an error instead of silently posting the file and
+// discarding the inline text (or vice versa).
+func commentBody(body, bodyFile string) (string, error) {
+	if body != "" && bodyFile != "" {
+		return "", fmt.Errorf("--body and --body-file cannot be used together")
 	}
-	return body
+	if bodyFile != "" {
+		return readBodyFile(bodyFile), nil
+	}
+	return body, nil
+}
+
+func mustCommentBody(body, bodyFile string) string {
+	text, err := commentBody(body, bodyFile)
+	if err != nil {
+		fatal("%v", err)
+	}
+	return text
 }
 
 func cmdPRView(spec string) {
