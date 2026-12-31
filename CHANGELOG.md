@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fix: extra positional arguments are now an error
+  (`unexpected argument: "..."`) instead of being silently
+  ignored — `mgit push dir1 dir2 -m x` previously pushed `dir1`
+  and reported success, and `mgit status a b` / `mgit whoami extra`
+  likewise swallowed the extra word.
+
 ## v0.15.0 — 2027-01-01
 
 - Push stability: safe Git Data requests retry transient network and
