@@ -296,3 +296,43 @@ func TestParsePositiveInt(t *testing.T) {
 		}
 	}
 }
+
+func TestStripLeadingJSONFlags(t *testing.T) {
+	for _, tc := range []struct {
+		argv []string
+		rest []string
+		want bool
+	}{
+		{[]string{"status"}, []string{"status"}, false},
+		{[]string{"--json", "status"}, []string{"status"}, true},
+		{[]string{"--json=true", "status"}, []string{"status"}, true},
+		{[]string{"--json=false", "status"}, []string{"status"}, false},
+		{[]string{"--no-json=false", "status"}, []string{"status"}, true},
+		// The last leading flag wins, as after the command.
+		{[]string{"--json", "--no-json", "status"}, []string{"status"}, false},
+		{[]string{"--no-json", "--json=true", "status"}, []string{"status"}, true},
+		// Flags after the command are left for parseArgsE.
+		{[]string{"status", "--json"}, []string{"status", "--json"}, false},
+		{[]string{"--json"}, []string{}, true},
+	} {
+		jsonOut = false // config default; untouched without a leading flag
+		rest, err := stripLeadingJSONFlags(tc.argv)
+		if err != nil {
+			t.Errorf("stripLeadingJSONFlags(%q): %v", tc.argv, err)
+			continue
+		}
+		if !reflect.DeepEqual(rest, tc.rest) || jsonOut != tc.want {
+			t.Errorf("stripLeadingJSONFlags(%q) = %q, jsonOut=%v; want %q, %v",
+				tc.argv, rest, jsonOut, tc.rest, tc.want)
+		}
+	}
+	// An invalid boolean is an error and leaves jsonOut untouched.
+	jsonOut = true
+	if _, err := stripLeadingJSONFlags([]string{"--json=maybe", "status"}); err == nil {
+		t.Error("--json=maybe: want error")
+	}
+	if !jsonOut {
+		t.Error("--json=maybe changed jsonOut")
+	}
+	jsonOut = false
+}

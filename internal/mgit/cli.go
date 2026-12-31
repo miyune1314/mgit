@@ -184,6 +184,41 @@ func parseArgsMax(argv []string, valueFlags, boolFlags []string, maxPos int) *ar
 	return a
 }
 
+// stripLeadingJSONFlags consumes --json/--no-json flags that precede
+// the command, in the same forms parseArgsE accepts after it
+// (--json, --json=false, ...), with the last one winning. It returns
+// the remaining argv; jsonOut is only updated on success, so an
+// invalid boolean leaves it untouched.
+func stripLeadingJSONFlags(argv []string) ([]string, error) {
+	var override *bool
+	for len(argv) > 0 {
+		name, value, hasValue := argv[0], "", false
+		if eq := strings.IndexByte(name, '='); eq >= 0 {
+			value, name, hasValue = name[eq+1:], name[:eq], true
+		}
+		if name != "--json" && name != "--no-json" {
+			break
+		}
+		v := true
+		if hasValue {
+			parsed, err := strconv.ParseBool(value)
+			if err != nil {
+				return nil, fmt.Errorf("flag %s: invalid boolean %q", name, value)
+			}
+			v = parsed
+		}
+		if name == "--no-json" {
+			v = !v
+		}
+		override = &v
+		argv = argv[1:]
+	}
+	if override != nil {
+		jsonOut = *override
+	}
+	return argv, nil
+}
+
 // extractReviewers pulls repeatable --reviewer USER flags (comma-
 // separated ok) out of argv, returning them and the remaining args.
 func extractReviewers(argv []string) (reviewers, kept []string) {
@@ -228,9 +263,9 @@ func Main() {
 	loadConfig()
 	argv := os.Args[1:]
 	// --json/--no-json may also precede the command.
-	for len(argv) > 0 && (argv[0] == "--json" || argv[0] == "--no-json") {
-		jsonOut = argv[0] == "--json"
-		argv = argv[1:]
+	argv, err := stripLeadingJSONFlags(argv)
+	if err != nil {
+		fatal("%v", err)
 	}
 	if len(argv) == 0 {
 		fmt.Fprint(os.Stderr, usage)
@@ -238,11 +273,15 @@ func Main() {
 	}
 	switch argv[0] {
 	case "--version", "-version", "version":
+		// Trailing --json/--no-json still apply; anything else is
+		// rejected instead of silently ignored.
+		parseArgsMax(argv[1:], nil, nil, 0)
 		if !emit(map[string]any{"name": "mgit", "version": version}) {
 			fmt.Printf("mgit %s\n", version)
 		}
 		return
 	case "-h", "--help", "help":
+		parseArgsMax(argv[1:], nil, nil, 0)
 		fmt.Print(usage)
 		return
 	}
