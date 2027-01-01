@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fix: mode-only changes are now tracked. `.mgit.json` records each
+  file's git mode, so `chmod +x script.sh` shows as modified in
+  `status`/`diff` and pushes (previously clean, silently dropped),
+  a remote mode-only change is applied by `pull` (including
+  clearing the executable bit on 100755 -> 100644), and
+  `pull --force` restores a locally flipped executable bit.
+  Checkouts written by older versions have no recorded modes and
+  behave as before until the next push/pull/clone records them.
+
 - Fix: a value flag no longer swallows the next flag as its value —
   `log --branch --json` previously queried the API for a branch
   literally named `--json` (and lost JSON output), and

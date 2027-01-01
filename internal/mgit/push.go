@@ -355,8 +355,10 @@ func pushErr(dir, message, branchFlag string) error {
 	m.Branch = branch
 	m.BaseSHA = &commitSHA
 	m.Files = map[string]string{}
+	m.Modes = map[string]string{}
 	for p, lf := range local {
 		m.Files[p] = lf.sha
+		m.Modes[p] = lf.mode
 	}
 	saveMeta(dir, m)
 	if !emit(map[string]any{"pushed": true, "sha": commitSHA, "owner": owner,

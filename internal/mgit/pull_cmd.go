@@ -39,11 +39,12 @@ func cmdPull(dir string, force bool) {
 		if force {
 			localArg = local
 		}
-		plan = planFromTree(m.Files, fetchTree(m.Owner, m.Repo, head), localArg)
+		plan = planFromTree(m.Files, m.Modes, fetchTree(m.Owner, m.Repo, head), localArg)
 	}
 	applyPullPlan(m.Owner, m.Repo, dir, plan)
 	m.BaseSHA = &head
 	m.Files = plan.files
+	m.Modes = plan.modes
 	saveMeta(dir, m)
 	renames := []map[string]any{}
 	for _, r := range plan.renames {

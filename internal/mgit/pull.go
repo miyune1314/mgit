@@ -29,6 +29,7 @@ type pullPlan struct {
 	remove    []string
 	renames   []renamePair
 	files     map[string]string // resulting .mgit.json file map
+	modes     map[string]string // resulting modes; nil if unknown
 	unchanged int
 }
 
@@ -36,13 +37,24 @@ type pullPlan struct {
 // When local is non-nil (--force), files whose local content differs
 // from the remote are downloaded too, restoring local edits and
 // deletions even where the remote did not move.
-func planFromTree(metaFiles map[string]string, tree map[string]treeEntry, local map[string]localFile) *pullPlan {
-	plan := &pullPlan{download: map[string]treeEntry{}, files: map[string]string{}}
+func planFromTree(metaFiles, metaModes map[string]string, tree map[string]treeEntry, local map[string]localFile) *pullPlan {
+	plan := &pullPlan{download: map[string]treeEntry{}, files: map[string]string{},
+		modes: map[string]string{}}
 	for path, e := range tree {
 		plan.files[path] = e.sha
+		plan.modes[path] = e.mode
 		changed := metaFiles[path] != e.sha
+		if metaModes != nil {
+			baseMode := metaModes[path]
+			if baseMode == "" {
+				baseMode = "100644"
+			}
+			if baseMode != e.mode {
+				changed = true // mode-only remote change
+			}
+		}
 		if local != nil {
-			if lf, ok := local[path]; !ok || lf.sha != e.sha {
+			if lf, ok := local[path]; !ok || lf.sha != e.sha || lf.mode != e.mode {
 				changed = true
 			}
 		}
@@ -71,7 +83,7 @@ type compareFile struct {
 // ok=false means the caller should fall back to the full tree.
 // localModes preserves the executable bit of modified/renamed
 // files, which the compare payload does not report.
-func planFromCompare(metaFiles map[string]string, status string, files []compareFile, localModes map[string]string) (*pullPlan, bool) {
+func planFromCompare(metaFiles, metaModes map[string]string, status string, files []compareFile, localModes map[string]string) (*pullPlan, bool) {
 	if status != "ahead" && status != "identical" {
 		return nil, false
 	}
@@ -81,6 +93,12 @@ func planFromCompare(metaFiles map[string]string, status string, files []compare
 	plan := &pullPlan{download: map[string]treeEntry{}, files: map[string]string{}}
 	for p, sha := range metaFiles {
 		plan.files[p] = sha
+	}
+	if metaModes != nil {
+		plan.modes = map[string]string{}
+		for p, mode := range metaModes {
+			plan.modes[p] = mode
+		}
 	}
 	mode := func(path string) string {
 		if m := localModes[path]; m != "" {
@@ -95,14 +113,21 @@ func planFromCompare(metaFiles map[string]string, status string, files []compare
 				return nil, false
 			}
 			if metaFiles[f.filename] == f.sha {
-				continue
+				// Same blob, still "modified": a mode-only
+				// change, which the compare payload cannot
+				// describe. Full tree.
+				return nil, false
 			}
 			plan.download[f.filename] = treeEntry{sha: f.sha, mode: mode(f.filename)}
 			plan.files[f.filename] = f.sha
+			if plan.modes != nil {
+				plan.modes[f.filename] = mode(f.filename)
+			}
 		case "removed":
 			if _, ok := plan.files[f.filename]; ok {
 				plan.remove = append(plan.remove, f.filename)
 				delete(plan.files, f.filename)
+				delete(plan.modes, f.filename)
 			}
 		case "renamed":
 			if f.sha == "" || f.previous == "" {
@@ -110,6 +135,10 @@ func planFromCompare(metaFiles map[string]string, status string, files []compare
 			}
 			delete(plan.files, f.previous)
 			plan.files[f.filename] = f.sha
+			if plan.modes != nil {
+				plan.modes[f.filename] = mode(f.previous)
+				delete(plan.modes, f.previous)
+			}
 			if metaFiles[f.previous] == f.sha {
 				// Pure rename: move locally, no download.
 				plan.renames = append(plan.renames, renamePair{f.previous, f.filename})
@@ -165,7 +194,7 @@ func fetchComparePlan(m *meta, local map[string]localFile) (*pullPlan, string) {
 	for p, lf := range local {
 		localModes[p] = lf.mode
 	}
-	plan, ok := planFromCompare(m.Files, str(body, "status"), files, localModes)
+	plan, ok := planFromCompare(m.Files, m.Modes, str(body, "status"), files, localModes)
 	if !ok {
 		return nil, ""
 	}
