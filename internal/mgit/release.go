@@ -43,10 +43,10 @@ func formatReleaseLine(release map[string]any) string {
 	return line
 }
 
-func cmdReleaseCreate(repoSpec, tag, name, notesFile string, prerelease, draft bool) {
+func cmdReleaseCreate(repoSpec, tag, name, notes string, prerelease, draft bool) {
 	owner, repo := splitRepo(repoSpec)
 	body, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/releases", owner, repo),
-		releasePayload(tag, name, readBodyFile(notesFile), prerelease, draft))
+		releasePayload(tag, name, notes, prerelease, draft))
 	if err != nil {
 		fatal("%v", err)
 	}

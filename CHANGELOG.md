@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Feature: `pr create` and `issue create` accept inline `--body TEXT`
+  (previously only `--body-file`, unlike the comment commands), and
+  `release create` accepts inline `--notes TEXT` alongside
+  `--notes-file`. Giving both the inline text and the file is an
+  error instead of silently discarding one.
+
 - Fix: `log --branch` now URL-escapes the branch name — branches
   containing `#`, `&` or `+` (all legal, e.g. `fix#123`,
   `release+hotfix`) previously truncated the `sha` query

@@ -55,25 +55,31 @@ func cmdRepoView(repoSpec string) {
 		num(body["open_issues_count"]), str(body, "html_url"))
 }
 
-// commentBody resolves --body / --body-file for comment commands.
-// Giving both is an error instead of silently posting the file and
+// inlineOrFile resolves an inline-text flag against its file
+// counterpart (--body/--body-file, --notes/--notes-file). Giving
+// both is an error instead of silently posting the file and
 // discarding the inline text (or vice versa).
-func commentBody(body, bodyFile string) (string, error) {
-	if body != "" && bodyFile != "" {
-		return "", fmt.Errorf("--body and --body-file cannot be used together")
+func inlineOrFile(inline, file, inlineFlag, fileFlag string) (string, error) {
+	if inline != "" && file != "" {
+		return "", fmt.Errorf("--%s and --%s cannot be used together", inlineFlag, fileFlag)
 	}
-	if bodyFile != "" {
-		return readBodyFile(bodyFile), nil
+	if file != "" {
+		return readBodyFile(file), nil
 	}
-	return body, nil
+	return inline, nil
 }
 
-func mustCommentBody(body, bodyFile string) string {
-	text, err := commentBody(body, bodyFile)
+func mustInlineOrFile(inline, file, inlineFlag, fileFlag string) string {
+	text, err := inlineOrFile(inline, file, inlineFlag, fileFlag)
 	if err != nil {
 		fatal("%v", err)
 	}
 	return text
+}
+
+// mustBody resolves --body / --body-file (pr/issue create + comment).
+func mustBody(body, bodyFile string) string {
+	return mustInlineOrFile(body, bodyFile, "body", "body-file")
 }
 
 func cmdPRView(spec string) {

@@ -38,23 +38,32 @@ func TestFormatRunLine(t *testing.T) {
 	}
 }
 
-func TestCommentBody(t *testing.T) {
-	if got, err := commentBody("hi", ""); err != nil || got != "hi" {
-		t.Errorf("commentBody = %q, %v", got, err)
+func TestInlineOrFile(t *testing.T) {
+	if got, err := inlineOrFile("hi", "", "body", "body-file"); err != nil || got != "hi" {
+		t.Errorf("inlineOrFile = %q, %v", got, err)
 	}
-	if got, err := commentBody("", ""); err != nil || got != "" {
-		t.Errorf("commentBody empty = %q, %v", got, err)
+	if got, err := inlineOrFile("", "", "body", "body-file"); err != nil || got != "" {
+		t.Errorf("inlineOrFile empty = %q, %v", got, err)
 	}
 	file := t.TempDir() + "/body.txt"
 	if err := os.WriteFile(file, []byte("from file\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := commentBody("", file); err != nil || got != "from file\n" {
-		t.Errorf("commentBody file = %q, %v", got, err)
+	if got, err := inlineOrFile("", file, "body", "body-file"); err != nil || got != "from file\n" {
+		t.Errorf("inlineOrFile file = %q, %v", got, err)
 	}
 	// Both sources given: an error, not silently posting the file
 	// and discarding the inline text.
-	if _, err := commentBody("hi", file); err == nil {
+	if _, err := inlineOrFile("hi", file, "body", "body-file"); err == nil {
 		t.Error("--body with --body-file: want conflict error")
+	}
+	// Same rule for release --notes / --notes-file, and the error
+	// names the flags actually given.
+	if _, err := inlineOrFile("hi", file, "notes", "notes-file"); err == nil ||
+		!strings.Contains(err.Error(), "--notes and --notes-file") {
+		t.Errorf("--notes with --notes-file: want conflict error, got %v", err)
+	}
+	if got, err := inlineOrFile("notes text", "", "notes", "notes-file"); err != nil || got != "notes text" {
+		t.Errorf("inlineOrFile notes = %q, %v", got, err)
 	}
 }

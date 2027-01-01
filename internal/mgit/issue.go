@@ -76,10 +76,10 @@ func cmdIssueList(repoSpec, state string) {
 	}
 }
 
-func cmdIssue(repoSpec, title, bodyFile string) {
+func cmdIssue(repoSpec, title, bodyText string) {
 	owner, repo := splitRepo(repoSpec)
 	body, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/issues", owner, repo),
-		map[string]any{"title": title, "body": readBodyFile(bodyFile)})
+		map[string]any{"title": title, "body": bodyText})
 	if err != nil {
 		fatal("%v", err)
 	}
