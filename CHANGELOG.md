@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fix: a value flag no longer swallows the next flag as its value —
+  `log --branch --json` previously queried the API for a branch
+  literally named `--json` (and lost JSON output), and
+  `pr review --reviewer --json` requested a review from a user
+  named `--json`. Both are now a "needs a value" error; a value
+  starting with `-` still works via the `=` form
+  (`--branch=--json`), and `-`, `-5` and `- fix` remain plain
+  values. A trailing or empty `--reviewer` is likewise an error
+  instead of a misleading "unknown flag" or a silent no-op.
 - Feature: `pr create` and `issue create` accept inline `--body TEXT`
   (previously only `--body-file`, unlike the comment commands), and
   `release create` accepts inline `--notes TEXT` alongside

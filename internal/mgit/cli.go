@@ -139,6 +139,16 @@ func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 					if i >= len(argv) {
 						return nil, fmt.Errorf("flag --%s needs a value", name)
 					}
+					// A flag-like next token is a forgotten value,
+					// not the value: "--branch --json" used to take
+					// "--json" as the branch name and query the API
+					// for it. Values starting with "-" still work
+					// via the = form ("--branch=--json"), and a
+					// lone "-" or "-5" is not flag-like.
+					if looksLikeFlag(argv[i]) {
+						return nil, fmt.Errorf("flag --%s needs a value, got %q (use --%s=%s for a value starting with -)",
+							name, argv[i], name, argv[i])
+					}
 					value = argv[i]
 				}
 				a.flags[name] = value
@@ -234,28 +244,58 @@ func stripLeadingJSONFlags(argv []string) ([]string, error) {
 	return argv, nil
 }
 
+// looksLikeFlag reports whether tok would parse as a flag: a dash
+// (or two) followed by a letter. A lone "-", "-5" and "- fix" are
+// values, not flags.
+func looksLikeFlag(tok string) bool {
+	s := strings.TrimPrefix(tok, "-")
+	s = strings.TrimPrefix(s, "-")
+	if s == tok || s == "" {
+		return false
+	}
+	c := s[0]
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
 // extractReviewers pulls repeatable --reviewer USER flags (comma-
 // separated ok) out of argv, returning them and the remaining args.
-func extractReviewers(argv []string) (reviewers, kept []string) {
-	add := func(v string) {
+// A missing or flag-like value is an error, like other value flags:
+// "--reviewer --json" used to request a review from a user literally
+// named "--json", and a trailing "--reviewer" surfaced later as a
+// misleading "unknown flag".
+func extractReviewers(argv []string) (reviewers, kept []string, err error) {
+	add := func(v string) int {
+		n := 0
 		for _, name := range strings.Split(v, ",") {
 			if name = strings.TrimSpace(name); name != "" {
 				reviewers = append(reviewers, name)
+				n++
 			}
 		}
+		return n
 	}
 	for i := 0; i < len(argv); i++ {
 		switch {
-		case argv[i] == "--reviewer" && i+1 < len(argv):
-			add(argv[i+1])
+		case argv[i] == "--reviewer":
+			if i+1 >= len(argv) {
+				return nil, nil, fmt.Errorf("flag --reviewer needs a value")
+			}
+			if looksLikeFlag(argv[i+1]) {
+				return nil, nil, fmt.Errorf("flag --reviewer needs a value, got %q", argv[i+1])
+			}
+			if add(argv[i+1]) == 0 {
+				return nil, nil, fmt.Errorf("flag --reviewer needs a non-empty value")
+			}
 			i++
 		case strings.HasPrefix(argv[i], "--reviewer="):
-			add(strings.TrimPrefix(argv[i], "--reviewer="))
+			if add(strings.TrimPrefix(argv[i], "--reviewer=")) == 0 {
+				return nil, nil, fmt.Errorf("flag --reviewer needs a non-empty value")
+			}
 		default:
 			kept = append(kept, argv[i])
 		}
 	}
-	return reviewers, kept
+	return reviewers, kept, nil
 }
 
 func (a *args) posOr(i int, fallback string) string {
@@ -404,7 +444,10 @@ func Main() {
 				cmdPRClose(a.requirePos(0, "OWNER/REPO#N"))
 				return
 			case "review":
-				reviewers, kept := extractReviewers(rest[1:])
+				reviewers, kept, err := extractReviewers(rest[1:])
+				if err != nil {
+					fatal("%v", err)
+				}
 				a := parseArgsMax(kept, nil, nil, 1)
 				cmdPRReview(a.requirePos(0, "OWNER/REPO#N"), reviewers)
 				return
@@ -425,7 +468,10 @@ func Main() {
 				rest = rest[1:]
 			}
 		}
-		reviewers, kept := extractReviewers(rest)
+		reviewers, kept, err := extractReviewers(rest)
+		if err != nil {
+			fatal("%v", err)
+		}
 		a := parseArgsMax(kept, []string{"title", "head", "base", "body", "body-file"}, nil, 1)
 		if a.flags["title"] == "" || a.flags["head"] == "" {
 			fatal("pr create needs --title T --head B")

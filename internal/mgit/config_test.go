@@ -71,11 +71,16 @@ func TestParseArgsJSONFlag(t *testing.T) {
 	if err != nil || !jsonOut || len(a.pos) != 1 {
 		t.Fatalf("--json not honored: %+v err=%v jsonOut=%v", a, err, jsonOut)
 	}
-	// A flag value that happens to be --json must stay a value.
+	// A flag value that happens to be --json must stay a value and
+	// not toggle JSON output; that needs the = form, since a bare
+	// "-m --json" is a forgotten value and now an error.
 	jsonOut = false
-	a, err = parseArgsE([]string{"-m", "--json"}, []string{"m"}, nil)
+	a, err = parseArgsE([]string{"-m=--json"}, []string{"m"}, nil)
 	if err != nil || jsonOut || a.flags["m"] != "--json" {
 		t.Fatalf("value --json mishandled: %+v err=%v jsonOut=%v", a, err, jsonOut)
+	}
+	if _, err = parseArgsE([]string{"-m", "--json"}, []string{"m"}, nil); err == nil {
+		t.Fatal("-m --json: want needs-a-value error")
 	}
 	// --no-json overrides a config default.
 	jsonOut = true

@@ -116,19 +116,58 @@ func TestParseArgsPosOr(t *testing.T) {
 }
 
 func TestExtractReviewers(t *testing.T) {
-	reviewers, kept := extractReviewers([]string{
+	reviewers, kept, err := extractReviewers([]string{
 		"zakonet/mgit", "--title", "T",
 		"--reviewer", "alice,bob", "--reviewer=carol", "--reviewer", " dave ,",
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !reflect.DeepEqual(reviewers, []string{"alice", "bob", "carol", "dave"}) {
 		t.Errorf("reviewers = %q", reviewers)
 	}
 	if !reflect.DeepEqual(kept, []string{"zakonet/mgit", "--title", "T"}) {
 		t.Errorf("kept = %q", kept)
 	}
-	reviewers, kept = extractReviewers([]string{"zakonet/mgit#1"})
-	if len(reviewers) != 0 || !reflect.DeepEqual(kept, []string{"zakonet/mgit#1"}) {
-		t.Errorf("no reviewers: got %q / %q", reviewers, kept)
+	reviewers, kept, err = extractReviewers([]string{"zakonet/mgit#1"})
+	if err != nil || len(reviewers) != 0 || !reflect.DeepEqual(kept, []string{"zakonet/mgit#1"}) {
+		t.Errorf("no reviewers: got %q / %q / %v", reviewers, kept, err)
+	}
+	// A missing, flag-like or empty value is an error instead of
+	// requesting a review from "--json" or silently dropping it.
+	for _, argv := range [][]string{
+		{"zakonet/mgit#1", "--reviewer"},
+		{"zakonet/mgit#1", "--reviewer", "--json"},
+		{"zakonet/mgit#1", "--reviewer="},
+		{"zakonet/mgit#1", "--reviewer", ","},
+	} {
+		if _, _, err := extractReviewers(argv); err == nil {
+			t.Errorf("extractReviewers(%q): want error", argv)
+		}
+	}
+}
+
+func TestParseArgsValueFlagDoesNotSwallowFlag(t *testing.T) {
+	// "--branch --json" used to take "--json" as the branch name.
+	for _, argv := range [][]string{
+		{"--branch", "--json"},
+		{"--title", "--head", "feat"},
+		{"-m", "--branch", "feat"},
+	} {
+		if _, err := parseArgsE(argv, []string{"branch", "title", "head", "m"}, nil); err == nil {
+			t.Errorf("parseArgsE(%q): want error", argv)
+		}
+	}
+	// The = form still allows a value starting with "-", and a
+	// lone "-", "-5" or "- fix" is a value, not a flag.
+	a, err := parseArgsE([]string{"--branch=--json", "-m", "- fix", "--n", "-5", "--body", "-"},
+		[]string{"branch", "m", "n", "body"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.flags["branch"] != "--json" || a.flags["m"] != "- fix" ||
+		a.flags["n"] != "-5" || a.flags["body"] != "-" {
+		t.Errorf("flags = %v", a.flags)
 	}
 }
 
