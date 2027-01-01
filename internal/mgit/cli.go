@@ -151,6 +151,14 @@ func parseArgsE(argv []string, valueFlags, boolFlags []string) (*args, error) {
 					}
 					value = argv[i]
 				}
+				// A repeated value flag would silently discard
+				// the first value ("--branch a --branch b"
+				// pushed to b); reject it like other cases of
+				// two sources for one value. --reviewer is the
+				// one repeatable flag and never reaches here.
+				if _, seen := a.flags[name]; seen {
+					return nil, fmt.Errorf("flag --%s given more than once", name)
+				}
 				a.flags[name] = value
 			default:
 				return nil, fmt.Errorf("unknown flag: %s", tok)
