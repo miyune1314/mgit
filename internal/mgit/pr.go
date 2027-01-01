@@ -154,10 +154,10 @@ func cmdPRMerge(spec, method string) {
 	}
 }
 
-func cmdPR(repoSpec, title, head, base, bodyFile string, reviewers []string) {
+func cmdPR(repoSpec, title, head, base, bodyText string, reviewers []string) {
 	owner, repo := splitRepo(repoSpec)
 	body, err := callMap("POST", fmt.Sprintf("/repos/%s/%s/pulls", owner, repo),
-		map[string]any{"title": title, "head": head, "base": base, "body": readBodyFile(bodyFile)})
+		map[string]any{"title": title, "head": head, "base": base, "body": bodyText})
 	if err != nil {
 		fatal("%v", err)
 	}

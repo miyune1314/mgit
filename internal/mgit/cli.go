@@ -25,7 +25,8 @@ Commands:
   mgit pull  [DIR] [--force]
   mgit log   OWNER/REPO [--branch B] [-n N]
   mgit create OWNER/REPO [--private|--public] [--description X]
-  mgit pr create OWNER/REPO --title T --head B [--base main] [--body-file F]
+  mgit pr create OWNER/REPO --title T --head B [--base main]
+                 [--body TEXT | --body-file F]
                  [--reviewer USER]   # "mgit pr" alone also creates
   mgit pr list   OWNER/REPO [--state open|closed|all]
   mgit pr review OWNER/REPO#N --reviewer USER [--reviewer USER2]
@@ -33,12 +34,13 @@ Commands:
   mgit pr view   OWNER/REPO#N
   mgit pr comment OWNER/REPO#N --body TEXT [--body-file F]
   mgit pr close  OWNER/REPO#N
-  mgit issue create OWNER/REPO --title T [--body-file F]
+  mgit issue create OWNER/REPO --title T [--body TEXT | --body-file F]
   mgit issue list   OWNER/REPO [--state open|closed|all]
   mgit issue view   OWNER/REPO#N
   mgit issue comment OWNER/REPO#N --body TEXT [--body-file F]
   mgit issue close|reopen OWNER/REPO#N
-  mgit release create OWNER/REPO TAG [--name X] [--notes-file F]
+  mgit release create OWNER/REPO TAG [--name X]
+                 [--notes TEXT | --notes-file F]
                  [--prerelease] [--draft]   # "mgit release" alone also creates
   mgit release list OWNER/REPO [--limit N]
   mgit repo list OWNER [--limit N]          # user or org, newest first
@@ -395,7 +397,7 @@ func Main() {
 			case "comment":
 				a := parseArgsMax(rest[1:], []string{"body", "body-file"}, nil, 1)
 				cmdComment("pr", a.requirePos(0, "OWNER/REPO#N"),
-					mustCommentBody(a.flags["body"], a.flags["body-file"]))
+					mustBody(a.flags["body"], a.flags["body-file"]))
 				return
 			case "close":
 				a := parseArgsMax(rest[1:], nil, nil, 1)
@@ -424,7 +426,7 @@ func Main() {
 			}
 		}
 		reviewers, kept := extractReviewers(rest)
-		a := parseArgsMax(kept, []string{"title", "head", "base", "body-file"}, nil, 1)
+		a := parseArgsMax(kept, []string{"title", "head", "base", "body", "body-file"}, nil, 1)
 		if a.flags["title"] == "" || a.flags["head"] == "" {
 			fatal("pr create needs --title T --head B")
 		}
@@ -432,7 +434,8 @@ func Main() {
 		if base == "" {
 			base = configDefaultBranch()
 		}
-		cmdPR(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["head"], base, a.flags["body-file"], reviewers)
+		cmdPR(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["head"], base,
+			mustBody(a.flags["body"], a.flags["body-file"]), reviewers)
 	case "issue":
 		if len(rest) > 0 {
 			switch rest[0] {
@@ -447,7 +450,7 @@ func Main() {
 			case "comment":
 				a := parseArgsMax(rest[1:], []string{"body", "body-file"}, nil, 1)
 				cmdComment("issue", a.requirePos(0, "OWNER/REPO#N"),
-					mustCommentBody(a.flags["body"], a.flags["body-file"]))
+					mustBody(a.flags["body"], a.flags["body-file"]))
 				return
 			case "close":
 				a := parseArgsMax(rest[1:], nil, nil, 1)
@@ -461,11 +464,12 @@ func Main() {
 				rest = rest[1:]
 			}
 		}
-		a := parseArgsMax(rest, []string{"title", "body-file"}, nil, 1)
+		a := parseArgsMax(rest, []string{"title", "body", "body-file"}, nil, 1)
 		if a.flags["title"] == "" {
 			fatal("issue create needs --title T")
 		}
-		cmdIssue(a.requirePos(0, "OWNER/REPO"), a.flags["title"], a.flags["body-file"])
+		cmdIssue(a.requirePos(0, "OWNER/REPO"), a.flags["title"],
+			mustBody(a.flags["body"], a.flags["body-file"]))
 	case "release":
 		if len(rest) > 0 && rest[0] == "list" {
 			a := parseArgsMax(rest[1:], []string{"limit"}, nil, 1)
@@ -479,9 +483,10 @@ func Main() {
 		if len(rest) > 0 && rest[0] == "create" {
 			rest = rest[1:]
 		}
-		a := parseArgsMax(rest, []string{"name", "notes-file"}, []string{"prerelease", "draft"}, 2)
+		a := parseArgsMax(rest, []string{"name", "notes", "notes-file"}, []string{"prerelease", "draft"}, 2)
 		cmdReleaseCreate(a.requirePos(0, "OWNER/REPO"), a.requirePos(1, "TAG"),
-			a.flags["name"], a.flags["notes-file"], a.bools["prerelease"], a.bools["draft"])
+			a.flags["name"], mustInlineOrFile(a.flags["notes"], a.flags["notes-file"], "notes", "notes-file"),
+			a.bools["prerelease"], a.bools["draft"])
 	case "repo":
 		if len(rest) > 0 && rest[0] == "view" {
 			a := parseArgsMax(rest[1:], nil, nil, 1)

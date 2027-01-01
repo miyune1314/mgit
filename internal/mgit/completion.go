@@ -38,7 +38,7 @@ var commandSpecs = []commandSpec{
 	{name: "create", desc: "create a repository", flags: []string{"--private", "--public", "--description"}},
 	{name: "whoami", desc: "show the authenticated GitHub user"},
 	{name: "pr", desc: "pull requests", subs: []subSpec{
-		{name: "create", desc: "open a pull request", flags: []string{"--title", "--head", "--base", "--body-file", "--reviewer"}},
+		{name: "create", desc: "open a pull request", flags: []string{"--title", "--head", "--base", "--body", "--body-file", "--reviewer"}},
 		{name: "list", desc: "list pull requests", flags: []string{"--state"}},
 		{name: "view", desc: "show one pull request"},
 		{name: "comment", desc: "comment on a pull request", flags: []string{"--body", "--body-file"}},
@@ -47,7 +47,7 @@ var commandSpecs = []commandSpec{
 		{name: "close", desc: "close a pull request"},
 	}},
 	{name: "issue", desc: "issues", subs: []subSpec{
-		{name: "create", desc: "open an issue", flags: []string{"--title", "--body-file"}},
+		{name: "create", desc: "open an issue", flags: []string{"--title", "--body", "--body-file"}},
 		{name: "list", desc: "list issues", flags: []string{"--state"}},
 		{name: "view", desc: "show one issue"},
 		{name: "comment", desc: "comment on an issue", flags: []string{"--body", "--body-file"}},
@@ -55,7 +55,7 @@ var commandSpecs = []commandSpec{
 		{name: "reopen", desc: "reopen an issue"},
 	}},
 	{name: "release", desc: "releases", subs: []subSpec{
-		{name: "create", desc: "create a release", flags: []string{"--name", "--notes-file", "--prerelease", "--draft"}},
+		{name: "create", desc: "create a release", flags: []string{"--name", "--notes", "--notes-file", "--prerelease", "--draft"}},
 		{name: "list", desc: "list releases", flags: []string{"--limit"}},
 	}},
 	{name: "repo", desc: "repositories", subs: []subSpec{

@@ -110,20 +110,21 @@ mgit push  [DIR] -m "message" [--branch B] # default: branch in .mgit.json
 mgit pull  [DIR] [--force]                 # refuses over local changes
 mgit log   OWNER/REPO [--branch B] [-n N]
 mgit create OWNER/REPO [--private|--public] [--description X]
-mgit pr create OWNER/REPO --title T --head B [--base main] [--body-file F]
-               [--reviewer USER]   # "mgit pr" alone also creates
+mgit pr create OWNER/REPO --title T --head B [--base main]
+               [--body TEXT | --body-file F] [--reviewer USER]
+               # "mgit pr" alone also creates
 mgit pr list   OWNER/REPO [--state open|closed|all]
 mgit pr review OWNER/REPO#N --reviewer USER [--reviewer USER2]
 mgit pr merge  OWNER/REPO#N [--squash|--rebase]
 mgit pr view   OWNER/REPO#N
 mgit pr comment OWNER/REPO#N --body TEXT [--body-file F]
 mgit pr close  OWNER/REPO#N
-mgit issue create OWNER/REPO --title T [--body-file F]
+mgit issue create OWNER/REPO --title T [--body TEXT | --body-file F]
 mgit issue list   OWNER/REPO [--state open|closed|all]
 mgit issue view   OWNER/REPO#N
 mgit issue comment OWNER/REPO#N --body TEXT [--body-file F]
 mgit issue close|reopen OWNER/REPO#N
-mgit release create OWNER/REPO TAG [--name X] [--notes-file F]
+mgit release create OWNER/REPO TAG [--name X] [--notes TEXT | --notes-file F]
                [--prerelease] [--draft]   # "mgit release" alone also creates
 mgit release list OWNER/REPO [--limit N]
 mgit repo list OWNER [--limit N]          # user or org, newest first
