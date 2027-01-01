@@ -171,6 +171,34 @@ func TestParseArgsValueFlagDoesNotSwallowFlag(t *testing.T) {
 	}
 }
 
+func TestParseArgsDuplicateValueFlag(t *testing.T) {
+	// A repeated value flag used to silently discard the first
+	// value; it is an error now, in either form and even when
+	// both values are the same.
+	for _, argv := range [][]string{
+		{"--branch", "a", "--branch", "b"},
+		{"--branch=a", "--branch", "b"},
+		{"--branch", "main", "--branch=main"},
+		{"-m", "a", "-m", "b"},
+		{"--title", "A", "--head", "feat", "--title", "B"},
+	} {
+		if _, err := parseArgsE(argv, []string{"branch", "m", "title", "head"}, nil); err == nil {
+			t.Errorf("parseArgsE(%q): want duplicate-flag error", argv)
+		}
+	}
+	// Distinct value flags, and --json/--no-json (last one wins),
+	// are unaffected.
+	jsonOut = false
+	a, err := parseArgsE([]string{"--branch", "a", "--title", "T", "--json", "--no-json"},
+		[]string{"branch", "title"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.flags["branch"] != "a" || a.flags["title"] != "T" || jsonOut {
+		t.Errorf("flags = %v, jsonOut = %v", a.flags, jsonOut)
+	}
+}
+
 func TestFormatNumber(t *testing.T) {
 	if formatNumber(float64(42)) != "42" || formatNumber(float64(0)) != "0" {
 		t.Error("formatNumber mismatch")

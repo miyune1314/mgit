@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fix: repeating a value flag is now an error
+  (`flag --branch given more than once`) instead of silently
+  discarding the first value — `push --branch a --branch b`
+  previously pushed to `b`, and `-m a -m b` / `--title A --title B`
+  likewise kept only the last. `--reviewer` stays repeatable, and
+  `--json`/`--no-json` still let the last one win.
 - Fix: mode-only changes are now tracked. `.mgit.json` records each
   file's git mode, so `chmod +x script.sh` shows as modified in
   `status`/`diff` and pushes (previously clean, silently dropped),
