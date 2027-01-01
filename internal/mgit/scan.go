@@ -115,7 +115,8 @@ func diffLocal(dir string, m *meta) (modified, added, deleted []string, local ma
 	local = scanLocal(dir, m.Files)
 	for p, baseSHA := range m.Files {
 		if lf, ok := local[p]; ok {
-			if lf.sha != baseSHA {
+			if lf.sha != baseSHA ||
+				(m.Modes != nil && lf.mode != m.baseMode(p)) {
 				modified = append(modified, p)
 			}
 		} else {

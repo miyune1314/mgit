@@ -12,6 +12,22 @@ type meta struct {
 	Branch  string            `json:"branch"`
 	BaseSHA *string           `json:"base_sha"`
 	Files   map[string]string `json:"files"`
+	// Modes records the git mode (100644/100755/...) of every file
+	// in Files at the base commit, so a mode-only change (chmod +x)
+	// is visible to status/diff/push/pull. Nil in checkouts written
+	// by older mgit versions: base modes are then unknown and mode
+	// differences are not reported until the next push/pull/clone
+	// records them.
+	Modes map[string]string `json:"modes,omitempty"`
+}
+
+// baseMode returns the recorded base mode for path, defaulting to
+// 100644. Only meaningful when m.Modes != nil.
+func (m *meta) baseMode(path string) string {
+	if mode := m.Modes[path]; mode != "" {
+		return mode
+	}
+	return "100644"
 }
 
 func (m *meta) baseShort() string {

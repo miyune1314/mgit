@@ -26,11 +26,13 @@ func cmdClone(repoSpec, dir, branch string) {
 	}
 	tree := fetchTree(owner, repo, head)
 	files := map[string]string{}
+	modes := map[string]string{}
 	for path, e := range tree {
 		files[path] = e.sha
+		modes[path] = e.mode
 	}
 	downloadFiles(owner, repo, dir, tree, sortedKeys(tree))
-	saveMeta(dir, &meta{Owner: owner, Repo: repo, Branch: branch, BaseSHA: &head, Files: files})
+	saveMeta(dir, &meta{Owner: owner, Repo: repo, Branch: branch, BaseSHA: &head, Files: files, Modes: modes})
 	if !emit(map[string]any{"command": "clone", "owner": owner, "repo": repo,
 		"branch": branch, "sha": head, "dir": dir, "files": len(tree)}) {
 		fmt.Printf("cloned %s/%s@%s (%s) -> %s  [%d files]\n", owner, repo, branch, short(head), dir, len(tree))
@@ -53,14 +55,17 @@ func cmdInit(repoSpec, dir, branch string) {
 	}
 	head := branchHead(owner, repo, branch)
 	files := map[string]string{}
+	var modes map[string]string
 	var baseSHA *string
 	if head != "" {
+		modes = map[string]string{}
 		for path, e := range fetchTree(owner, repo, head) {
 			files[path] = e.sha
+			modes[path] = e.mode
 		}
 		baseSHA = &head
 	}
-	saveMeta(dir, &meta{Owner: owner, Repo: repo, Branch: branch, BaseSHA: baseSHA, Files: files})
+	saveMeta(dir, &meta{Owner: owner, Repo: repo, Branch: branch, BaseSHA: baseSHA, Files: files, Modes: modes})
 	base := "empty"
 	if head != "" {
 		base = short(head)

@@ -48,7 +48,7 @@ func cmdDiff(dir string) {
 		dir = "."
 	}
 	m := loadMeta(dir)
-	modified, added, deleted, _ := diffLocal(dir, m)
+	modified, added, deleted, local := diffLocal(dir, m)
 	if len(modified)+len(added)+len(deleted) == 0 {
 		if !emit(map[string]any{"modified": []any{}, "added": []string{},
 			"deleted": []string{}, "clean": true}) {
@@ -63,12 +63,23 @@ func cmdDiff(dir string) {
 			fatal("%v", err)
 		}
 		baseContent := downloadBlob(m.Owner, m.Repo, m.Files[path])
+		modeChanged := m.Modes != nil && local[path].mode != m.baseMode(path)
 		if isBinary(localContent) || isBinary(baseContent) ||
 			!utf8Valid(baseContent) || !utf8Valid(localContent) {
 			if jsonOut {
-				jsonModified = append(jsonModified, map[string]any{"path": path, "binary": true})
+				entry := map[string]any{"path": path, "binary": true}
+				if modeChanged {
+					entry["mode_from"] = m.baseMode(path)
+					entry["mode_to"] = local[path].mode
+				}
+				jsonModified = append(jsonModified, entry)
 			} else {
-				fmt.Printf("Binary file a/%s and b/%s differ\n", path, path)
+				if modeChanged {
+					fmt.Printf("mode change: %s %s -> %s\n", path, m.baseMode(path), local[path].mode)
+				}
+				if string(baseContent) != string(localContent) {
+					fmt.Printf("Binary file a/%s and b/%s differ\n", path, path)
+				}
 			}
 			continue
 		}
@@ -77,9 +88,19 @@ func cmdDiff(dir string) {
 			splitLinesKeepEnds(string(localContent)),
 			"a/"+path, "b/"+path)
 		if jsonOut {
-			jsonModified = append(jsonModified, map[string]any{"path": path, "binary": false, "diff": d})
+			entry := map[string]any{"path": path, "binary": false, "diff": d}
+			if modeChanged {
+				entry["mode_from"] = m.baseMode(path)
+				entry["mode_to"] = local[path].mode
+			}
+			jsonModified = append(jsonModified, entry)
 		} else {
-			fmt.Print(d)
+			if modeChanged {
+				fmt.Printf("mode change: %s %s -> %s\n", path, m.baseMode(path), local[path].mode)
+			}
+			if string(baseContent) != string(localContent) {
+				fmt.Print(d)
+			}
 		}
 	}
 	if emit(map[string]any{"modified": jsonModified, "added": strs(added),

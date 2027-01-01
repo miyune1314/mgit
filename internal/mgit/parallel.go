@@ -76,8 +76,9 @@ func writeFileErr(dir, rel string, content []byte, mode string) error {
 	if err := os.WriteFile(full, content, perm); err != nil {
 		return err
 	}
-	if mode == "100755" {
-		_ = os.Chmod(full, 0o755)
-	}
+	// WriteFile's perm only applies on creation; chmod so an
+	// existing file also loses the executable bit on a
+	// 100755 -> 100644 mode change, not just gains it.
+	_ = os.Chmod(full, perm)
 	return nil
 }
